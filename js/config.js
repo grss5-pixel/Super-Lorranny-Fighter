@@ -308,8 +308,8 @@ const CONFIG = {
       { inimigo: 'gregory', arena: 'neon', cpu: { ritmo: 1.0, defesa: 1.0 } },
       // próxima fase (ainda não feita): { inimigo: 'vitor', arena: 'telhado', cpu: { ... } },
     ],
-    textoDerrota: 'A RADICALIDADE DO MUNDO DEPENDE DE VOCÊ!',
-    textoFim: 'A LUTA FINAL CONTRA O VITOR VEM AÍ!',
+    textoDerrota: 'NÃO PARE! A RADICALIDADE DO MUNDO DEPENDE DE VOCÊ!',
+    textoFim: 'E VOCÊ SE PREPARA PRA OUTRA!',
   },
 
   hud: {
