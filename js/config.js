@@ -120,6 +120,131 @@ const CONFIG = {
     chanceDefender: 0.35, // chance de bloquear cada ataque do P1 que chega perto (0 a 1)
   },
 
+  // ---------------------------------------------------------------------------
+  // Dificuldade da CPU (1 jogador, arcade e campanha). O jogador escolhe o nível
+  // em CONFIGURAÇÕES (ou no menu principal). Cada nível sobrescreve os campos de `cpu` acima.
+  //   ATAQUE
+  //     alcance          distância em que ela para de andar e ataca
+  //     pausaMin/Max     segundos de espera entre um golpe e outro
+  //     mistura          pesos dos golpes: soco, chute, socoAgachado, chuteAgachado
+  //     agressividade    0 a 1: com que frequência ela avança em vez de ficar parada
+  //     pular            chance por segundo de pular na sua direção ao se aproximar
+  //     recuar           chance por segundo de dar um passinho para trás esperando
+  //     punir / punirAtraso   chance de contra-atacar logo depois que o SEU golpe termina, e em quantos segundos
+  //   DEFESA
+  //     chanceDefender   chance de bloquear cada golpe seu que chega perto
+  //     reacao           [min, max] segundos até a guarda subir (alto = ela é lenta e leva o golpe)
+  //     duracaoDefesa    [min, max] segundos segurando a guarda
+  //     defesaRecuando   chance de bloquear andando para trás (em vez de parar e defender)
+  //   STUN (ela apanhou e está travada na animação de dano). Quando o stun acaba ela sorteia uma reação:
+  //     nada / defende / contra / foge   pesos de cada reação
+  //     atraso           [min, max] segundos parada antes de reagir
+  //     duracao          [min, max] segundos que a reação dura
+  //     reforcoCombo     a cada golpe seguido que ela leva, soma isso aos pesos de defende e foge
+  //     fogeCanto        chance de pular por cima de você se estiver encurralada na parede
+  // ---------------------------------------------------------------------------
+  dificuldade: {
+    padrao: 'medio',
+    ordem: ['facil', 'medio', 'dificil', 'radical'],
+    niveis: {
+      facil: {
+        nome: 'FÁCIL',
+        desc: 'DEVAGAR, QUASE NÃO DEFENDE E FICA PARADA QUANDO APANHA',
+        alcance: 210, pausaMin: 0.9, pausaMax: 1.8,
+        mistura: { soco: 0.6, chute: 0.3, socoAgachado: 0.1, chuteAgachado: 0 },
+        agressividade: 0.45, pular: 0.1, recuar: 0.3, punir: 0.05, punirAtraso: 0.9,
+        chanceDefender: 0.12, reacao: [0.35, 0.6], duracaoDefesa: [0.3, 0.5], defesaRecuando: 0,
+        stun: { nada: 0.7, defende: 0, contra: 0, foge: 0.3, atraso: [0.4, 0.8], duracao: [0.4, 0.7], reforcoCombo: 0, fogeCanto: 0 },
+      },
+      medio: {
+        nome: 'MÉDIO',
+        desc: 'EQUILIBRADA: DEFENDE ÀS VEZES E TENTA SE AFASTAR QUANDO APANHA',
+        alcance: 230, pausaMin: 0.6, pausaMax: 1.2,
+        mistura: { soco: 0.35, chute: 0.25, socoAgachado: 0.2, chuteAgachado: 0.2 },
+        agressividade: 0.7, pular: 0.3, recuar: 0.7, punir: 0.25, punirAtraso: 0.5,
+        chanceDefender: 0.35, reacao: [0.12, 0.3], duracaoDefesa: [0.35, 0.7], defesaRecuando: 0.1,
+        stun: { nada: 0.35, defende: 0.3, contra: 0.1, foge: 0.25, atraso: [0.15, 0.35], duracao: [0.4, 0.8], reforcoCombo: 0.05, fogeCanto: 0.3 },
+      },
+      dificil: {
+        nome: 'DIFÍCIL',
+        desc: 'RÁPIDA: BLOQUEIA, CONTRA-ATACA E PULA PARA FORA DO CANTO',
+        alcance: 245, pausaMin: 0.4, pausaMax: 0.85,
+        mistura: { soco: 0.3, chute: 0.3, socoAgachado: 0.2, chuteAgachado: 0.2 },
+        agressividade: 0.85, pular: 0.45, recuar: 0.9, punir: 0.55, punirAtraso: 0.3,
+        chanceDefender: 0.55, reacao: [0.05, 0.16], duracaoDefesa: [0.4, 0.8], defesaRecuando: 0.25,
+        stun: { nada: 0.1, defende: 0.4, contra: 0.3, foge: 0.2, atraso: [0.05, 0.15], duracao: [0.5, 0.9], reforcoCombo: 0.1, fogeCanto: 0.6 },
+      },
+      radical: {
+        nome: 'RADICAL',
+        desc: 'IMPLACÁVEL: REAGE NA HORA, PUNE SEUS ERROS E SE PROTEGE DE COMBOS',
+        alcance: 260, pausaMin: 0.22, pausaMax: 0.55,
+        mistura: { soco: 0.25, chute: 0.35, socoAgachado: 0.15, chuteAgachado: 0.25 },
+        agressividade: 1, pular: 0.6, recuar: 1.1, punir: 0.85, punirAtraso: 0.12,
+        chanceDefender: 0.8, reacao: [0, 0.06], duracaoDefesa: [0.45, 0.9], defesaRecuando: 0.45,
+        stun: { nada: 0, defende: 0.45, contra: 0.4, foge: 0.15, atraso: [0, 0.05], duracao: [0.5, 1.0], reforcoCombo: 0.15, fogeCanto: 0.9 },
+      },
+    },
+  },
+
+  // ---------------------------------------------------------------------------
+  // Opções do jogador (CONFIGURAÇÕES). Tudo é salvo no navegador (localStorage).
+  // ---------------------------------------------------------------------------
+  opcoes: {
+    chave: 'super-lorranny-fighter-opcoes', // nome usado no localStorage
+    // Tamanho da janela do jogo. 'auto' = ocupa o máximo que couber; os outros limitam a largura em pixels.
+    resolucoes: [
+      { id: 'auto', nome: 'AUTO', largura: 0 },
+      { id: '1094', nome: '1094x820', largura: 1094 },
+      { id: '820',  nome: '820x615',  largura: 820 },
+      { id: '547',  nome: '547x410',  largura: 547 },
+    ],
+    resolucaoPadrao: 'auto',
+    pixelNitido: false,   // true = pixels nítidos (sem suavizar) ao ampliar; false = suavizado
+    efeitoTV: true,
+    passoVolume: 0.1,     // quanto cada clique em ◄ ► muda o volume
+  },
+
+  // ---------------------------------------------------------------------------
+  // ÁUDIO (preparado: ainda não há arquivos). Para ligar um som, é só colocar o arquivo na
+  // pasta e escrever o caminho aqui. Enquanto o valor for null (ou o arquivo não existir) o jogo fica em silêncio
+  // naquele ponto, sem dar erro. Formatos: mp3, ogg, wav.
+  //
+  //   musicas: uma faixa por "momento" do jogo (toca em loop; troca com fade)
+  //   efeitos: um som por evento. Pode ser:
+  //       'assets/audio/sfx/soco.wav'                         (um arquivo)
+  //       ['…/soco1.wav', '…/soco2.wav']                       (sorteia um, para variar)
+  //       { arquivo: '…/chute.wav', volume: 0.8 }              (com volume próprio, 0 a 1)
+  //   Música de cada arena: use o campo `musica` dentro de cada arena (ex.: 'luta-neon') e
+  //   cadastre a faixa com esse nome em `musicas`. Sem o campo, toca a faixa 'luta'.
+  // ---------------------------------------------------------------------------
+  audio: {
+    volumePadrao: { mestre: 0.8, musica: 0.6, efeitos: 0.9 },
+    volumePausa: 0.35,  // fração do volume da música enquanto o jogo está pausado
+    fadeMusica: 0.8,    // segundos de fade ao trocar de música
+    musicas: {
+      menu: null,       // menu principal e configurações
+      selecao: null,    // seleção de personagem e arena (se null, continua a do menu)
+      cutscene: null,   // cutscenes da campanha
+      luta: null,       // luta (padrão para todas as arenas)
+      vitoria: null,    // fim da partida
+      derrota: null,    // game over da campanha
+    },
+    efeitos: {
+      // menus
+      menuMover: null, menuConfirmar: null, menuVoltar: null, menuErro: null, pausa: null,
+      // combate
+      socoAr: null, chuteAr: null,           // golpe saindo (antes de acertar)
+      socoAcerta: null, chuteAcerta: null,   // golpe acertando
+      defesa: null,                          // golpe bloqueado
+      pulo: null, pouso: null,
+      ko: null,
+      // partida
+      round: null, fight: null, vitoriaRound: null, vitoriaPartida: null,
+      // campanha
+      cutsceneAvanca: null, faseInicio: null,
+    },
+  },
+
   // Tela de seleção de personagens
   selecao: {
     colunas: 3,             // personagens por linha na grade
@@ -143,7 +268,9 @@ const CONFIG = {
 
   // Modo campanha: cutscene inicial e sequência de fases (cada fase = um inimigo numa arena).
   // `inimigo` e `heroi` são ids do ELENCO; `arena` é o id em `arenas`.
-  // `cpu` ajusta o computador só naquela fase (pausaMin/pausaMax = tempo entre ataques; chanceDefender; alcance).
+  // `cpu` ajusta o computador só naquela fase, POR CIMA da dificuldade escolhida pelo jogador:
+  //   ritmo  multiplica o tempo entre ataques (1.4 = 40% mais lento · 0.8 = mais rápido)
+  //   defesa multiplica a chance de bloquear (0.5 = bloqueia metade das vezes)
   // Cena da cutscene: imagem + foco [x,y] (0 a 1, ponto da imagem que fica no centro) + zoom [início, fim]
   //   (ou cameraX = recorte tipo menu principal) + falas [{ quem (opcional), texto }].
   campanha: {
@@ -177,8 +304,8 @@ const CONFIG = {
       },
     ],
     fases: [
-      { inimigo: 'manu',    arena: 'sakura',   cpu: { pausaMin: 0.7, pausaMax: 1.4, chanceDefender: 0.15 } },
-      { inimigo: 'gregory', arena: 'neon', cpu: { pausaMin: 0.5, pausaMax: 1.1, chanceDefender: 0.35 } },
+      { inimigo: 'manu',    arena: 'sakura',   cpu: { ritmo: 1.4, defesa: 0.45 } },
+      { inimigo: 'gregory', arena: 'neon', cpu: { ritmo: 1.0, defesa: 1.0 } },
       // próxima fase (ainda não feita): { inimigo: 'vitor', arena: 'telhado', cpu: { ... } },
     ],
     textoDerrota: 'A RADICALIDADE DO MUNDO DEPENDE DE VOCÊ!',

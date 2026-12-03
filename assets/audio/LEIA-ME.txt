@@ -1,0 +1,20 @@
+ÁUDIO - COMO LIGAR MÚSICAS E EFEITOS
+====================================
+Coloque os arquivos (mp3, ogg ou wav) nestas pastas e escreva o caminho em js/config.js, dentro de CONFIG.audio:
+
+  musicas: { menu: 'assets/audio/musica/menu.mp3', luta: 'assets/audio/musica/luta.mp3', ... }
+  efeitos: { socoAcerta: 'assets/audio/sfx/soco-acerta.wav', ... }
+
+Um efeito pode ser: um arquivo · uma lista (sorteia um) · { arquivo: '...', volume: 0.8 }.
+Valor null ou arquivo inexistente = silêncio naquele ponto, sem erro.
+
+Música de uma arena específica: em CONFIG.arenas, adicione  musica: 'luta-neon'  na arena e cadastre
+'luta-neon' em CONFIG.audio.musicas. Sem esse campo, toca a faixa 'luta'.
+
+Eventos já ligados no jogo:
+  musicas: menu, selecao (null = continua a do menu), cutscene, luta, vitoria, derrota
+  efeitos: menuMover, menuConfirmar, menuVoltar, menuErro, pausa,
+           socoAr, chuteAr (golpe saindo), socoAcerta, chuteAcerta, defesa, pulo, pouso, ko,
+           round, fight, vitoriaRound, vitoriaPartida, cutsceneAvanca, faseInicio
+Para criar um evento novo: adicione o nome em CONFIG.audio.efeitos e chame SOM.tocar('nome') no game.js.
+Volumes (geral / música / efeitos / mudo) já são ajustados em CONFIGURAÇÕES > ÁUDIO e salvos no navegador.

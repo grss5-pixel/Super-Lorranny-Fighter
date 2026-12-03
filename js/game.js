@@ -93,6 +93,192 @@
     await Promise.all(tarefas);
   }
 
+
+  /* ---------- Opções do jogador (salvas no navegador) ---------- */
+  const OPC = CONFIG.opcoes;
+  const DIF = CONFIG.dificuldade;
+  const ACOES_TECLAS = ['esq', 'dir', 'cima', 'baixo', 'soco', 'chute', 'especial', 'defesa'];
+  const TECLAS_PADRAO = JSON.parse(JSON.stringify({ p1: CONFIG.controles.p1, p2: CONFIG.controles.p2, solo: CONFIG.controlesSolo.p1 }));
+  const opcoes = {
+    dificuldade: DIF.padrao,
+    resolucao: OPC.resolucaoPadrao,
+    pixelNitido: !!OPC.pixelNitido,
+    efeitoTV: OPC.efeitoTV !== false,
+    audio: Object.assign({ mestre: 0.8, musica: 0.6, efeitos: 0.9 }, CONFIG.audio.volumePadrao, { mudo: false }),
+    teclas: {}, // só os mapas que o jogador alterou: { p1: {...}, p2: {...}, solo: {...} }
+  };
+  const limitar01 = (v) => Math.max(0, Math.min(1, v));
+  function mapaTeclas(id) { return id === 'solo' ? CONFIG.controlesSolo.p1 : CONFIG.controles[id]; }
+
+  function salvarOpcoes() {
+    try { localStorage.setItem(OPC.chave, JSON.stringify(opcoes)); } catch (_) { /* sem armazenamento: tudo bem */ }
+  }
+
+  function carregarOpcoes() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(OPC.chave)); } catch (_) { d = null; }
+    if (!d || typeof d !== 'object') return;
+    if (DIF.niveis[d.dificuldade]) opcoes.dificuldade = d.dificuldade;
+    if (OPC.resolucoes.some((r) => r.id === d.resolucao)) opcoes.resolucao = d.resolucao;
+    if (typeof d.pixelNitido === 'boolean') opcoes.pixelNitido = d.pixelNitido;
+    if (typeof d.efeitoTV === 'boolean') opcoes.efeitoTV = d.efeitoTV;
+    if (d.audio && typeof d.audio === 'object') {
+      for (const k of ['mestre', 'musica', 'efeitos']) if (typeof d.audio[k] === 'number') opcoes.audio[k] = limitar01(d.audio[k]);
+      if (typeof d.audio.mudo === 'boolean') opcoes.audio.mudo = d.audio.mudo;
+    }
+    if (d.teclas && typeof d.teclas === 'object') {
+      for (const id of ['p1', 'p2', 'solo']) {
+        const salvo = d.teclas[id];
+        if (!salvo) continue;
+        const m = mapaTeclas(id);
+        for (const a of ACOES_TECLAS) if (salvo[a] && typeof salvo[a].code === 'string') m[a] = { code: salvo[a].code };
+        opcoes.teclas[id] = JSON.parse(JSON.stringify(m));
+      }
+    }
+  }
+
+  function resolucaoAtual() { return OPC.resolucoes.find((r) => r.id === opcoes.resolucao) || OPC.resolucoes[0]; }
+
+  // aplica na tela: tamanho da janela do jogo, pixels nítidos e efeito de TV
+  function aplicarVisual() {
+    const r = resolucaoAtual();
+    palco.style.maxWidth = r.largura ? r.largura + 'px' : '';
+    canvas.style.imageRendering = opcoes.pixelNitido ? 'pixelated' : '';
+    palco.classList.toggle('sem-crt', !opcoes.efeitoTV);
+  }
+
+  /* ---------- ÁUDIO ----------
+     SOM.tocar('nome')   toca um efeito de CONFIG.audio.efeitos
+     SOM.musica('nome')  troca a música (CONFIG.audio.musicas) com fade; null/inexistente = silêncio
+     Arquivo ausente ou nome sem caminho = não faz nada (sem erro). */
+  const SOM = (() => {
+    const A = CONFIG.audio;
+    const arquivos = {};       // url → { el, falhou }
+    let atual = null;          // { nome, rec, nivel, alvo }
+    const saindo = [];         // músicas em fade-out
+    let pausado = false;
+    let desbloqueado = false;
+
+    function obter(url, loop) {
+      let r = arquivos[url];
+      if (r) return r;
+      r = { falhou: false, el: null };
+      arquivos[url] = r;
+      try {
+        const el = new Audio();
+        el.preload = 'auto';
+        el.loop = !!loop;
+        el.addEventListener('error', () => { r.falhou = true; });
+        el.src = url;
+        r.el = el;
+      } catch (_) { r.falhou = true; }
+      return r;
+    }
+
+    function volMusica() {
+      const a = opcoes.audio;
+      return a.mudo ? 0 : a.mestre * a.musica * (pausado ? A.volumePausa : 1);
+    }
+    function volEfeito(v) {
+      const a = opcoes.audio;
+      return a.mudo ? 0 : limitar01(a.mestre * a.efeitos * v);
+    }
+
+    function normalizar(def) { // → { url, vol } ou null
+      if (!def) return null;
+      if (Array.isArray(def)) return normalizar(def[Math.floor(Math.random() * def.length)]);
+      if (typeof def === 'string') return { url: def, vol: 1 };
+      if (def.arquivo) return { url: def.arquivo, vol: def.volume === undefined ? 1 : def.volume };
+      return null;
+    }
+
+    let ativos = 0;
+    function tocar(nome) {
+      const d = normalizar(A.efeitos[nome]);
+      if (!d || ativos > 14) return;
+      const r = obter(d.url, false);
+      if (r.falhou || !r.el) return;
+      const v = volEfeito(d.vol);
+      if (v <= 0) return;
+      try {
+        const n = r.el.cloneNode();
+        n.volume = v;
+        ativos++;
+        const fim = () => { ativos = Math.max(0, ativos - 1); };
+        n.addEventListener('ended', fim);
+        n.addEventListener('error', fim);
+        const pr = n.play();
+        if (pr && pr.catch) pr.catch(() => fim());
+      } catch (_) { /* ignora */ }
+    }
+
+    function iniciar(m) {
+      if (!m.rec.el || m.rec.falhou) return;
+      try {
+        m.rec.el.currentTime = 0;
+        m.rec.el.volume = limitar01(m.nivel * volMusica()); // começa no volume do fade (0), sem estouro
+        const pr = m.rec.el.play();
+        if (pr && pr.catch) pr.catch(() => { /* bloqueado até o primeiro toque: desbloquear() tenta de novo */ });
+      } catch (_) { /* ignora */ }
+    }
+
+    function musica(nome) {
+      if (atual && atual.nome === nome) return;
+      const url = A.musicas[nome];
+      if (nome === 'selecao' && !url) return; // sem faixa própria: continua a do menu
+      if (atual) { atual.alvo = 0; saindo.push(atual); atual = null; }
+      if (!url) return;
+      const rec = obter(url, true);
+      atual = { nome, rec, nivel: 0, alvo: 1 };
+      if (desbloqueado) iniciar(atual);
+    }
+
+    function aplicar() {
+      const v = volMusica();
+      for (const m of [atual, ...saindo]) if (m && m.rec.el) m.rec.el.volume = limitar01(m.nivel * v);
+    }
+
+    function atualizar(dt) {
+      const passo = dt / Math.max(0.05, A.fadeMusica);
+      if (atual) {
+        atual.nivel = Math.min(1, atual.nivel + passo);
+        if (atual.rec.el && atual.rec.el.paused && desbloqueado && !atual.rec.falhou && !atual.parouFim) iniciar(atual);
+      }
+      for (let i = saindo.length - 1; i >= 0; i--) {
+        const m = saindo[i];
+        m.nivel = Math.max(0, m.nivel - passo);
+        if (m.nivel <= 0) { if (m.rec.el) m.rec.el.pause(); saindo.splice(i, 1); }
+      }
+      aplicar();
+    }
+
+    function desbloquear() {
+      if (desbloqueado) return;
+      desbloqueado = true;
+      if (atual) iniciar(atual);
+    }
+
+    function precarregar() {
+      for (const url of Object.values(A.musicas)) if (url) obter(url, true);
+      for (const def of Object.values(A.efeitos)) {
+        const lista = Array.isArray(def) ? def : [def];
+        for (const d of lista) { const n = normalizar(d); if (n) obter(n.url, false); }
+      }
+    }
+
+    // há algum arquivo configurado (para o botão "testar som")
+    function temArquivos() {
+      return Object.values(A.musicas).some(Boolean) || Object.values(A.efeitos).some(Boolean);
+    }
+
+    return { tocar, musica, atualizar, aplicar, desbloquear, precarregar, temArquivos, pausa(b) { pausado = !!b; aplicar(); } };
+  })();
+
+  carregarOpcoes();
+  aplicarVisual();
+  SOM.precarregar();
+  window.addEventListener('pointerdown', () => SOM.desbloquear());
+
   /* ------------------------------------------------------------------ 2 */
   const ACOES = ['esq', 'dir', 'cima', 'baixo', 'soco', 'chute', 'especial', 'defesa'];
   const JOGADORES = ['p1', 'p2'];
@@ -141,6 +327,8 @@
   }
 
   window.addEventListener('keydown', (e) => {
+    SOM.desbloquear();
+    if (capturando) { e.preventDefault(); if (!e.repeat) capturarTecla(e); return; } // remapeando uma tecla
     if (e.code === 'Escape') {
       e.preventDefault();
       if (telaMenuPrincipal || e.repeat) return;
@@ -170,7 +358,7 @@
       return;
     }
     if (e.code === 'F1') { e.preventDefault(); debug = !debug; return; }
-    if (e.code === 'F3') { e.preventDefault(); if (!e.repeat) palco.classList.toggle('sem-crt'); return; }
+    if (e.code === 'F3') { e.preventDefault(); if (!e.repeat) { opcoes.efeitoTV = !opcoes.efeitoTV; aplicarVisual(); salvarOpcoes(); } return; }
     if (telaMenuPrincipal) { menuPrincipalTecla(e); return; }
     if (telaCutscene) { cutsceneTecla(e); return; }
     if (telaInter) { interTecla(e); return; }
@@ -234,13 +422,38 @@
     return `<b>${titulo}</b>` + itens.map(([t, r]) => `<div><span class="teclas">${t.map((k) => `<kbd>${k}</kbd>`).join('')}</span> ${r}</div>`).join('');
   }
 
+  const NOMES_TECLA = {
+    ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Space: 'ESPAÇO', Comma: ',', Period: '.', Semicolon: ';',
+    Slash: '/', Backslash: '\\', Quote: "'", BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`',
+    ShiftLeft: 'SHIFT E', ShiftRight: 'SHIFT D', ControlLeft: 'CTRL E', ControlRight: 'CTRL D', AltLeft: 'ALT E', AltRight: 'ALT D',
+    Enter: 'ENTER', Tab: 'TAB', Backspace: 'BACKSP', NumpadEnter: 'NUM ENTER', IntlBackslash: '\\',
+  };
+  function rotuloTecla(b) {
+    if (!b) return '—';
+    if (b.code) {
+      if (NOMES_TECLA[b.code]) return NOMES_TECLA[b.code];
+      if (/^Key[A-Z]$/.test(b.code)) return b.code.slice(3);
+      if (/^Digit\d$/.test(b.code)) return b.code.slice(5);
+      if (/^Numpad/.test(b.code)) return 'NUM ' + b.code.slice(6).toUpperCase();
+      return b.code.toUpperCase();
+    }
+    return String(b.key).toUpperCase();
+  }
+
+  function painelJogador(titulo, m) {
+    const r = (a) => rotuloTecla(m[a]);
+    const linhas = [[[r('esq'), r('dir')], 'andar'], [[r('cima')], 'pular'], [[r('baixo')], 'agachar'], [[r('soco')], 'socar'], [[r('chute')], 'chutar'], [[r('especial')], 'especial']];
+    if (m.defesa) linhas.push([[r('defesa')], 'defender']);
+    return linhasControles(titulo, linhas);
+  }
+
   function atualizarRodape() {
     if (modo === 'cpu') {
-      ctrlP1.innerHTML = linhasControles('P1 ' + CONFIG.hud.nomeEsq, [[['←', '→'], 'andar'], [['↑'], 'pular'], [['↓'], 'agachar'], [['A'], 'socar'], [['S'], 'chutar'], [['D'], 'especial']]);
-      ctrlP2.innerHTML = '<b>P2 ' + CONFIG.hud.nomeDir + '</b><div>controlado pelo computador</div>';
+      ctrlP1.innerHTML = painelJogador('P1 ' + CONFIG.hud.nomeEsq, CONFIG.controlesSolo.p1);
+      ctrlP2.innerHTML = '<b>P2 ' + CONFIG.hud.nomeDir + '</b><div>controlado pelo computador</div><div>' + DIF.niveis[opcoes.dificuldade].nome.toLowerCase() + '</div>';
     } else {
-      ctrlP1.innerHTML = linhasControles('P1 ' + CONFIG.hud.nomeEsq, [[['A', 'D'], 'andar'], [['W'], 'pular'], [['S'], 'agachar'], [['F'], 'socar'], [['G'], 'chutar'], [['H'], 'especial']]);
-      ctrlP2.innerHTML = linhasControles('P2 ' + CONFIG.hud.nomeDir, [[['←', '→'], 'andar'], [['↑'], 'pular'], [['↓'], 'agachar'], [[','], 'socar'], [['.'], 'chutar'], [[';'], 'especial']]);
+      ctrlP1.innerHTML = painelJogador('P1 ' + CONFIG.hud.nomeEsq, CONFIG.controles.p1);
+      ctrlP2.innerHTML = painelJogador('P2 ' + CONFIG.hud.nomeDir, CONFIG.controles.p2);
     }
   }
 
@@ -254,6 +467,7 @@
   function abrirMenu(aviso = '') {
     avisoMenu = aviso;
     menuAberto = true;
+    SOM.pausa(true); SOM.tocar('pausa');
     soltarTudo();
     atualizarMenu();
     clearTimeout(menuTimer);
@@ -266,6 +480,7 @@
   function fecharMenu() {
     avisoMenu = '';
     menuAberto = false;
+    SOM.pausa(false);
     canvas.focus();
     if (menuEl.classList.contains('oculto')) return;
     menuEl.classList.add('saindo'); // anima a saída e só então esconde
@@ -420,6 +635,7 @@
       if (this.noAr) this.ataquesNoAr++;
       this.jaAcertou = false;
       this.recarga[tipo] = CONFIG.combate.recarga[tipo];
+      SOM.tocar(tipo + 'Ar');
       this.trocar(tipo + sufixo, true);
     }
 
@@ -477,6 +693,7 @@
         this.ataquesNoAr = 0;
         this.vy = -F.velPulo;
         this.vx = direcao * (F.velPuloX || F.velAndar);
+        SOM.tocar('pulo');
         this.trocar('pulo', true);
         return;
       }
@@ -565,6 +782,7 @@
           this.vy = 0;
           this.noAr = false;
           this.ataquesNoAr = 0; // pousou: libera o ataque aéreo de novo
+          if (this.estado !== 'derrota') SOM.tocar('pouso');
           if (this.estado === 'derrota') { this.trocar('derrotaChao'); this.vx = 0; }
           else if (this.estado === 'pulo' || this.atacandoNoAr) this.voltarAoNormal();
         }
@@ -596,10 +814,35 @@
 
   /* ------------------------------------------------------------------ 4 */
   // Computador (modo 1 jogador): gera as mesmas entradas que o teclado.
-  // ajustes da CPU: os de CONFIG.cpu, com os da fase da campanha por cima (se estiver na campanha)
+  // Ajustes da CPU = CONFIG.cpu + nível de dificuldade escolhido (CONFIG.dificuldade)
+  // + ajuste da fase da campanha (ritmo / defesa), se estiver na campanha.
   function cfgCpu() {
+    const niv = DIF.niveis[opcoes.dificuldade] || DIF.niveis[DIF.padrao];
+    const c = Object.assign({}, CONFIG.cpu, niv);
     const f = campanha.ativa ? CAMPANHA.fases[campanha.fase] : null;
-    return f && f.cpu ? Object.assign({}, CONFIG.cpu, f.cpu) : CONFIG.cpu;
+    if (f && f.cpu) {
+      const ritmo = f.cpu.ritmo !== undefined ? f.cpu.ritmo : 1;
+      const defesa = f.cpu.defesa !== undefined ? f.cpu.defesa : 1;
+      c.pausaMin *= ritmo; c.pausaMax *= ritmo;
+      c.chanceDefender = Math.min(1, c.chanceDefender * defesa);
+      if (f.cpu.alcance !== undefined) c.alcance = f.cpu.alcance;
+    }
+    return c;
+  }
+
+  // sorteia uma chave de { chave: peso } entre as permitidas
+  function sortearPeso(pesos, permitido) {
+    let total = 0;
+    for (const k in pesos) if (permitido(k)) total += pesos[k];
+    if (total <= 0) return null;
+    let r = Math.random() * total, ultimo = null;
+    for (const k in pesos) {
+      if (!permitido(k) || pesos[k] <= 0) continue;
+      ultimo = k;
+      r -= pesos[k];
+      if (r <= 0) return k;
+    }
+    return ultimo;
   }
 
   const cpu = {
@@ -607,75 +850,175 @@
     planoAgachado: null, // 'soco' | 'chute': ataque agachado pendente (precisa ficar agachado antes)
     planoT: 0,
     defendeT: 0,         // tempo restante segurando a defesa
+    defendeRecuando: false, // essa defesa é andando para trás
+    agendada: null,      // defesa decidida, esperando o tempo de reação: { em, dur, recuando }
     viuAtaque: false,    // já decidiu se defende o ataque atual do oponente?
+    estavaDano: false,   // no quadro anterior estava presa no stun
+    semDano: 99,         // segundos desde o último golpe que ela levou
+    seguidos: 0,         // golpes seguidos que ela levou (combo do oponente)
+    stun: null,          // reação ao sair do stun: { tipo, espera, dur, pula, pulou }
+    aproxT: 0, aproxAnda: true,
     sortear(min, max) { return min + Math.random() * (max - min); },
-    resetar() { this.tempo = 0.8; this.planoAgachado = null; this.planoT = 0; this.defendeT = 0; this.viuAtaque = false; },
+    resetar() {
+      this.tempo = 0.8; this.planoAgachado = null; this.planoT = 0; this.defendeT = 0; this.defendeRecuando = false;
+      this.agendada = null; this.viuAtaque = false; this.estavaDano = false; this.semDano = 99; this.seguidos = 0;
+      this.stun = null; this.aproxT = 0; this.aproxAnda = true;
+    },
+
+    // escolhe um golpe conforme a mistura do nível e o que já está disponível (recargas separadas)
+    escolherGolpe(eu, C, soEmPe) {
+      const base = (k) => (k.startsWith('soco') ? 'soco' : 'chute');
+      return sortearPeso(C.mistura || { soco: 1, chute: 1 }, (k) => eu.podeAtacar(base(k)) && !(soEmPe && k.endsWith('Agachado')));
+    },
+
+    // ao sair do stun: nada / defende / contra-ataca / foge (pula por cima se estiver na parede)
+    escolherStun(eu, C) {
+      const S = C.stun || {};
+      const extra = (S.reforcoCombo || 0) * Math.max(0, this.seguidos - 1); // quanto mais apanha, mais se protege
+      const noCanto = Math.min(eu.x - CONFIG.arena.limiteEsq, CONFIG.arena.limiteDir - eu.x) < 120;
+      let tipo = sortearPeso({ nada: S.nada || 0, defende: (S.defende || 0) + extra, contra: S.contra || 0, foge: (S.foge || 0) + extra }, () => true) || 'nada';
+      let pula = false;
+      if (tipo === 'foge' && noCanto) {
+        if (Math.random() < (S.fogeCanto || 0)) pula = true; else tipo = 'defende'; // encurralada: pula por cima ou se cobre
+      }
+      const at = S.atraso || [0, 0], du = S.duracao || [0.5, 0.8];
+      return { tipo, pula, pulou: false, espera: this.sortear(at[0], at[1]), dur: this.sortear(du[0], du[1]) };
+    },
+
     decidir(eu, outro, dt) {
+      const C = cfgCpu();
       const e = { esq: false, dir: false, cima: false, baixo: false, defesa: false, socoApertado: false, chuteApertado: false };
       this.tempo -= dt;
+      this.semDano += dt;
+      const dx = outro.x - eu.x;
+      const lado = dx > 0 ? 1 : -1; // lado em que o oponente está
+      const andar = (s) => { if (s > 0) e.dir = true; else e.esq = true; };
+      const atacar = (tipo) => { e[tipo === 'soco' ? 'socoApertado' : 'chuteApertado'] = true; this.tempo = this.sortear(C.pausaMin, C.pausaMax); };
+
+      // preso no stun (animação de dano): não controla nada, só anota que apanhou
+      if (eu.estado === 'dano') {
+        if (!this.estavaDano) {
+          this.estavaDano = true;
+          this.seguidos = this.semDano < 2 ? this.seguidos + 1 : 1;
+          this.semDano = 0;
+        }
+        this.planoAgachado = null; this.defendeT = 0; this.agendada = null; this.stun = null;
+        return e;
+      }
+      if (this.estavaDano) { this.estavaDano = false; this.stun = this.escolherStun(eu, C); } // o stun acabou: escolhe como reagir
+      if (eu.caido) return e;
+
+      // reação ao stun
+      if (this.stun) {
+        const s = this.stun;
+        const perto0 = Math.abs(dx) <= C.alcance;
+        if (s.espera > 0) { s.espera -= dt; return e; } // ainda atordoada, parada
+        s.dur -= dt;
+        if (s.dur <= 0) {
+          this.stun = null;
+        } else if (s.tipo === 'defende') {
+          if (!eu.noAr) e.defesa = true;
+          return e;
+        } else if (s.tipo === 'foge') {
+          if (s.pula) {
+            if (!s.pulou && !eu.noAr) { s.pulou = true; e.cima = true; andar(lado); return e; } // pula por cima de você
+            this.stun = null;
+          } else {
+            andar(-lado);
+            return e;
+          }
+        } else if (s.tipo === 'contra') {
+          if (perto0 && !eu.noAr) {
+            const g = this.escolherGolpe(eu, C, true);
+            if (g) { atacar(g); this.stun = null; return e; }
+          } else if (!eu.noAr) {
+            andar(lado);
+          }
+          return e;
+        } else {
+          return e; // 'nada': fica parada
+        }
+      }
 
       if (this.planoAgachado) {
         this.planoT -= dt;
         e.baixo = true;
         if (eu.estado === 'agachar' && eu.podeAtacar(this.planoAgachado)) {
-          e[this.planoAgachado === 'soco' ? 'socoApertado' : 'chuteApertado'] = true;
+          atacar(this.planoAgachado);
           this.planoAgachado = null;
-          this.tempo = this.sortear(cfgCpu().pausaMin, cfgCpu().pausaMax);
         } else if (this.planoT <= 0) {
           this.planoAgachado = null;
         }
         return e;
       }
 
-      if (eu.estado === 'dano' || eu.atacando) return e;
+      if (eu.atacando) return e;
 
-      const dx = outro.x - eu.x;
-      const perto = Math.abs(dx) <= cfgCpu().alcance;
+      const perto = Math.abs(dx) <= C.alcance;
 
-      // defesa: a cada ataque do oponente que chega perto, sorteia uma vez se vai bloquear
+      // defesa: a cada ataque do oponente que chega perto, sorteia uma vez se vai bloquear (e demora o tempo de reação)
       if (outro.atacando && !this.viuAtaque) {
         this.viuAtaque = true;
-        if (perto && !eu.noAr && Math.random() < cfgCpu().chanceDefender) this.defendeT = this.sortear(0.35, 0.7);
+        if (perto && !eu.noAr && Math.random() < C.chanceDefender) {
+          const r = C.reacao || [0.1, 0.3], d = C.duracaoDefesa || [0.35, 0.7];
+          this.agendada = { em: this.sortear(r[0], r[1]), dur: this.sortear(d[0], d[1]), recuando: Math.random() < (C.defesaRecuando || 0) };
+        }
       } else if (!outro.atacando) {
+        // o golpe do oponente acabou: pode contra-atacar (punir)
+        if (this.viuAtaque && perto && !eu.noAr && Math.random() < (C.punir || 0)) {
+          this.tempo = Math.min(this.tempo, this.sortear(0, C.punirAtraso || 0.3));
+        }
         this.viuAtaque = false;
+      }
+      if (this.agendada) {
+        this.agendada.em -= dt;
+        if (this.agendada.em <= 0) {
+          this.defendeT = this.agendada.dur;
+          this.defendeRecuando = this.agendada.recuando;
+          this.agendada = null;
+        }
       }
       if (this.defendeT > 0 && !eu.noAr) {
         this.defendeT -= dt;
-        e.defesa = true;
+        if (this.defendeRecuando && CONFIG.defesa.guardaAndandoParaTras) andar(-lado); // bloqueia andando para trás
+        else e.defesa = true;
         return e;
       }
 
       if (eu.noAr) {
-        if (perto && this.tempo <= 0 && eu.podeAtacar('soco') && eu.podeAtacar('chute')) {
-          e[Math.random() < 0.5 ? 'socoApertado' : 'chuteApertado'] = true;
-          this.tempo = this.sortear(cfgCpu().pausaMin, cfgCpu().pausaMax);
+        if (perto && this.tempo <= 0) {
+          const g = this.escolherGolpe(eu, C, true);
+          if (g) atacar(g);
         }
         return e;
       }
 
       if (!perto) {
-        if (dx > 0) e.dir = true; else e.esq = true;
-        if (Math.random() < dt * 0.5) e.cima = true;
+        // aproximação: a agressividade decide se avança ou hesita
+        this.aproxT -= dt;
+        if (this.aproxT <= 0) { this.aproxAnda = Math.random() < C.agressividade; this.aproxT = this.sortear(0.25, 0.7); }
+        if (this.aproxAnda) {
+          andar(lado);
+          if (Math.random() < dt * (C.pular || 0)) e.cima = true;
+        }
         return e;
       }
 
-      if (this.tempo > 0 || !(eu.podeAtacar('soco') && eu.podeAtacar('chute'))) {
+      if (this.tempo > 0 || !(eu.podeAtacar('soco') || eu.podeAtacar('chute'))) {
         // espera perto, às vezes recuando um pouco
-        if (Math.random() < dt * 0.7) { if (dx > 0) e.esq = true; else e.dir = true; }
+        if (Math.random() < dt * (C.recuar || 0)) andar(-lado);
         return e;
       }
 
-      const r = Math.random();
-      if (r < 0.35) {
-        e.socoApertado = true;
-      } else if (r < 0.6) {
-        e.chuteApertado = true;
-      } else {
-        this.planoAgachado = r < 0.8 ? 'soco' : 'chute';
+      const g = this.escolherGolpe(eu, C, false);
+      if (!g) return e;
+      if (g.endsWith('Agachado')) {
+        this.planoAgachado = g.startsWith('soco') ? 'soco' : 'chute';
         this.planoT = 0.5;
         e.baixo = true;
+        return e;
       }
-      if (!this.planoAgachado) this.tempo = this.sortear(cfgCpu().pausaMin, cfgCpu().pausaMax);
+      atacar(g);
       return e;
     },
   };
@@ -768,10 +1111,12 @@
         if (alvo.guardaAtiva) {
           // bloqueado: dano reduzido, sem animação de dano e sem contar combo
           alvo.defender(atacante, dano);
+          SOM.tocar('defesa');
           ganharEspecial(ladoDe(alvo), dano * CONFIG.defesa.fatorDano * CONFIG.especial.porBloqueio);
           paradaT = CONFIG.defesa.paradaAoDefender;
         } else {
           alvo.levarDano(atacante, dano);
+          SOM.tocar((atacante.tipoDeGolpe || 'soco') + 'Acerta');
           ganharEspecial(ladoDe(atacante), dano * CONFIG.especial.porDanoCausado);
           ganharEspecial(ladoDe(alvo), dano * CONFIG.especial.porDanoRecebido); // quem apanha ganha mais
           registrarCombo(atacante === lorranny ? 'esq' : 'dir');
@@ -779,6 +1124,7 @@
         }
         if (alvo.derrotado) {
           alvo.derrotar(atacante);
+          SOM.tocar('ko');
           definirFimDeLuta({ vencedor: atacante, perdedor: alvo, tempo: CONFIG.combate.atrasoFimDeLuta });
           lentaT = CONFIG.combate.cameraLenta.duracao; // câmera lenta
           break;
@@ -1392,6 +1738,7 @@
     campanha.ativa = false; telaInter = null; telaCutscene = false;
     telaSelecao = true;
     telaArena = false;
+    SOM.musica('selecao');
     sel.ok = [false, false];
     sel.vsT = null; sel.cpuT = 0; sel.ciclo = 0; sel.irArenaT = null;
     sel.tremer = [0, 0]; sel.flash = [0, 0];
@@ -1401,6 +1748,7 @@
 
   function moverCursor(p, dx, dy) {
     const n = ELENCO.length, cols = colunasSelecao();
+    SOM.tocar('menuMover');
     let i = sel.cur[p];
     if (dx) i = (i + dx + n) % n;
     if (dy) {
@@ -1417,12 +1765,14 @@
     if (ELENCO[sel.cur[p]].bloqueado) { sel.tremer[p] = 0.3; return; }
     if (!CONFIG.selecao.permitirEspelho && sel.ok[1 - p] && sel.cur[1 - p] === sel.cur[p]) { sel.tremer[p] = 0.3; return; }
     sel.ok[p] = true;
+    SOM.tocar('menuConfirmar');
     sel.flash[p] = 0.35;
     if (modo === 'cpu' && p === 0) { sel.cpuT = CONFIG.selecao.tempoCpu; sel.ciclo = 0; } // o computador "sorteia"
   }
 
   // cancela a escolha do jogador p e deixa ele trocar de personagem
   function cancelarSelecao(p) {
+    SOM.tocar('menuVoltar');
     sel.ok[p] = false;
     sel.irArenaT = null;
     sel.tremer[p] = 0;
@@ -1444,12 +1794,14 @@
   }
 
   function voltarParaLutadores() {
+    SOM.tocar('menuVoltar');
     telaArena = false;
     sel.ok = [false, false]; sel.cpuT = 0; sel.irArenaT = null; sel.flash = [0, 0];
   }
 
   function moverArena(dx, dy) {
     const n = itensArena().length, cols = colunasArena();
+    SOM.tocar('menuMover');
     let i = arenaSel.cur;
     if (dx) i = (i + dx + n) % n;
     if (dy) { const t = i + dy * cols; if (t >= 0 && t < n) i = t; }
@@ -1457,6 +1809,7 @@
   }
 
   function confirmarArena() {
+    SOM.tocar('menuConfirmar');
     const it = itensArena()[arenaSel.cur];
     arenaFinal = it.aleatoria ? Math.floor(Math.random() * ARENAS.length) : arenaSel.cur;
     sel.vsT = CONFIG.selecao.tempoVS; // tela "VS" e depois a luta
@@ -1546,6 +1899,7 @@
     vitor.oponente = lorranny;
     const ar = ARENAS[idxArena] || ARENAS[0];
     CONFIG.arena.fundo = ar.fundo;
+    SOM.musica(ar.musica && CONFIG.audio.musicas[ar.musica] ? ar.musica : 'luta');
     CONFIG.arena.chaoY = ar.chaoY !== undefined ? ar.chaoY : CHAO_Y_PADRAO;
     mostrarTags = (e1 === e2 || !!CONFIG.selecao.tagSempre) && !campanha.ativa; // mesmo personagem nos dois lados: mostra P1/P2
     telaSelecao = false;
@@ -1825,10 +2179,19 @@
     telaMenuPrincipal = true;
     telaSelecao = false; telaArena = false;
     menuP.pagina = 'principal'; menuP.sel = 0; menuP.entrouEm = menuP.t; menuP.aviso = '';
+    capturando = null;
+    SOM.musica('menu');
     soltarTudo();
   }
 
-  function irPagina(p) { menuP.pagina = p; menuP.sel = 0; menuP.entrouEm = menuP.t - 0.3; }
+  function irPagina(p, selecionado = 0) { menuP.pagina = p; menuP.sel = selecionado; menuP.entrouEm = menuP.t - 0.3; capturando = null; }
+
+  // página "pai" de cada página (Backspace volta para ela) e qual item dela selecionar ao voltar
+  const PAI = { arcade: ['principal', 1], config: ['principal', 3], video: ['config', 1], controles: ['config', 2], audio: ['config', 3] };
+  function voltarPagina() {
+    const pai = PAI[menuP.pagina];
+    if (pai) irPagina(pai[0], pai[1]);
+  }
 
   function irParaSelecao(m) {
     fadeOut(() => {
@@ -1841,43 +2204,180 @@
     });
   }
 
+  /* ---------- opções: dificuldade, vídeo, controles, áudio ---------- */
+  function ciclarDificuldade(d) {
+    const o = DIF.ordem;
+    opcoes.dificuldade = o[(o.indexOf(opcoes.dificuldade) + d + o.length) % o.length];
+    salvarOpcoes();
+    cpu.resetar();
+    atualizarRodape();
+  }
+  function itemDificuldade() {
+    return {
+      rot: () => 'DIFICULDADE: ' + DIF.niveis[opcoes.dificuldade].nome,
+      acao: () => ciclarDificuldade(1), ajusta: ciclarDificuldade,
+      dica: () => DIF.niveis[opcoes.dificuldade].desc || '',
+    };
+  }
+
+  function ciclarResolucao(d) {
+    const l = OPC.resolucoes;
+    opcoes.resolucao = l[(l.findIndex((r) => r.id === opcoes.resolucao) + d + l.length) % l.length].id;
+    aplicarVisual(); salvarOpcoes();
+  }
+  function alternarTelaCheia() {
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+      else { menuP.aviso = 'TELA CHEIA INDISPONÍVEL'; menuP.avisoT = 1.6; }
+    } catch (_) { menuP.aviso = 'TELA CHEIA INDISPONÍVEL'; menuP.avisoT = 1.6; }
+  }
+
+  function ajustarVolume(chave, d) {
+    const a = opcoes.audio;
+    a[chave] = Math.round(limitar01(a[chave] + d * OPC.passoVolume) * 100) / 100;
+    SOM.aplicar(); salvarOpcoes();
+  }
+  function itemVolume(nome, chave) {
+    return {
+      rot: () => nome + ' < ' + Math.round(opcoes.audio[chave] * 100) + '% >',
+      acao: () => ajustarVolume(chave, opcoes.audio[chave] >= 0.999 ? -10 : 1), // Enter/clique: sobe e, no máximo, volta a zero
+      ajusta: (d) => ajustarVolume(chave, d),
+    };
+  }
+
+  const MAPAS_TECLAS = [['p1', 'P1 (2 JOGADORES)'], ['p2', 'P2 (2 JOGADORES)'], ['solo', 'SOLO (1 JOGADOR)']];
+  const NOME_ACAO = { esq: 'ESQUERDA', dir: 'DIREITA', cima: 'PULAR', baixo: 'AGACHAR', soco: 'SOCO', chute: 'CHUTE', especial: 'ESPECIAL', defesa: 'DEFESA' };
+  const ctl = { mapa: 0 };
+  let capturando = null; // ação esperando uma tecla nova (ou null)
+
+  function avisar(txt) { menuP.aviso = txt; menuP.avisoT = 1.6; }
+
+  function capturarTecla(e) {
+    const a = capturando;
+    if (e.code === 'Escape') { capturando = null; SOM.tocar('menuVoltar'); return; }
+    if (['F1', 'F2', 'F3', 'F5', 'F11', 'F12'].includes(e.code)) { avisar('TECLA RESERVADA'); SOM.tocar('menuErro'); return; }
+    const id = MAPAS_TECLAS[ctl.mapa][0], m = mapaTeclas(id);
+    const outroId = id === 'p1' ? 'p2' : id === 'p2' ? 'p1' : null; // P1 e P2 jogam juntos: não podem repetir tecla
+    if (outroId) {
+      const mo = mapaTeclas(outroId);
+      if (ACOES_TECLAS.some((x) => bateTecla(mo[x], e))) { avisar('JÁ USADA PELO ' + outroId.toUpperCase()); SOM.tocar('menuErro'); return; }
+    }
+    const antiga = m[a];
+    const outra = ACOES_TECLAS.find((x) => x !== a && bateTecla(m[x], e));
+    if (outra) m[outra] = antiga; // a tecla já era de outra ação: elas trocam de lugar
+    m[a] = { code: e.code };
+    capturando = null;
+    opcoes.teclas[id] = JSON.parse(JSON.stringify(m));
+    salvarOpcoes();
+    atualizarRodape();
+    SOM.tocar('menuConfirmar');
+  }
+
+  function restaurarTeclas() {
+    const id = MAPAS_TECLAS[ctl.mapa][0], m = mapaTeclas(id);
+    for (const a of ACOES_TECLAS) { if (TECLAS_PADRAO[id][a]) m[a] = JSON.parse(JSON.stringify(TECLAS_PADRAO[id][a])); else delete m[a]; }
+    delete opcoes.teclas[id];
+    salvarOpcoes();
+    atualizarRodape();
+    avisar('TECLAS RESTAURADAS');
+  }
+
   // itens de cada página (rot pode ser texto ou função, para botões que mudam de texto)
   function paginaMenu() {
-    const voltar = { rot: 'VOLTAR', acao: () => irPagina('principal') };
+    const voltar = { rot: 'VOLTAR', voltar: true, acao: voltarPagina };
+    const sn = (v) => (v ? 'SIM' : 'NÃO');
     if (menuP.pagina === 'arcade') {
       return { titulo: 'ARCADE', itens: [
         { rot: '1 JOGADOR vs CPU', acao: () => irParaSelecao('cpu') },
         { rot: '2 JOGADORES', acao: () => irParaSelecao('2p') },
+        itemDificuldade(),
         voltar,
       ] };
     }
     if (menuP.pagina === 'config') {
       return { titulo: 'CONFIGURAÇÕES', itens: [
-        { rot: () => 'EFEITO DE TV: ' + (palco.classList.contains('sem-crt') ? 'NÃO' : 'SIM'), acao: () => palco.classList.toggle('sem-crt') },
+        itemDificuldade(),
+        { rot: 'RESOLUÇÃO / VÍDEO', acao: () => irPagina('video') },
+        { rot: 'CONTROLES', acao: () => irPagina('controles') },
+        { rot: 'ÁUDIO', acao: () => irPagina('audio') },
         voltar,
       ] };
+    }
+    if (menuP.pagina === 'video') {
+      return { titulo: 'RESOLUÇÃO / VÍDEO', itens: [
+        { rot: () => 'TAMANHO: ' + resolucaoAtual().nome, acao: () => ciclarResolucao(1), ajusta: ciclarResolucao, dica: () => 'LIMITA O TAMANHO DA JANELA DO JOGO' },
+        { rot: () => 'TELA CHEIA: ' + sn(!!document.fullscreenElement), acao: alternarTelaCheia },
+        { rot: () => 'PIXELS NÍTIDOS: ' + sn(opcoes.pixelNitido), acao: () => { opcoes.pixelNitido = !opcoes.pixelNitido; aplicarVisual(); salvarOpcoes(); } },
+        { rot: () => 'EFEITO DE TV: ' + sn(opcoes.efeitoTV), acao: () => { opcoes.efeitoTV = !opcoes.efeitoTV; aplicarVisual(); salvarOpcoes(); } },
+        voltar,
+      ] };
+    }
+    if (menuP.pagina === 'audio') {
+      return { titulo: 'ÁUDIO', itens: [
+        itemVolume('VOLUME GERAL', 'mestre'),
+        itemVolume('MÚSICA', 'musica'),
+        itemVolume('EFEITOS', 'efeitos'),
+        { rot: () => 'MUDO: ' + sn(opcoes.audio.mudo), acao: () => { opcoes.audio.mudo = !opcoes.audio.mudo; SOM.aplicar(); salvarOpcoes(); } },
+        { rot: 'TESTAR SOM', acao: () => {
+          if (!SOM.temArquivos()) avisar('AINDA NÃO HÁ ARQUIVOS DE ÁUDIO');
+          SOM.tocar('socoAcerta'); SOM.tocar('menuConfirmar');
+        } },
+        voltar,
+      ] };
+    }
+    if (menuP.pagina === 'controles') {
+      const m = mapaTeclas(MAPAS_TECLAS[ctl.mapa][0]);
+      const trocarMapa = (d) => { ctl.mapa = (ctl.mapa + d + MAPAS_TECLAS.length) % MAPAS_TECLAS.length; capturando = null; };
+      const itens = [{ rot: () => 'MAPA: ' + MAPAS_TECLAS[ctl.mapa][1], acao: () => trocarMapa(1), ajusta: trocarMapa }];
+      for (const a of ACOES_TECLAS) {
+        itens.push({
+          rot: () => NOME_ACAO[a] + ': ' + (capturando === a ? 'APERTE UMA TECLA' : rotuloTecla(m[a])),
+          acao: () => { capturando = a; },
+          dica: () => 'ENTER MUDA A TECLA · ESC CANCELA',
+        });
+      }
+      itens.push({ rot: 'RESTAURAR PADRÃO', acao: restaurarTeclas });
+      itens.push(voltar);
+      return { titulo: 'CONTROLES', itens };
     }
     return { titulo: '', itens: [
       { rot: 'CAMPANHA', acao: iniciarCampanha },
       { rot: 'ARCADE', acao: () => irPagina('arcade') },
+      itemDificuldade(),
       { rot: 'CONFIGURAÇÕES', acao: () => irPagina('config') },
     ] };
+  }
+
+  // posição dos botões: páginas com muitos itens usam botões menores
+  function geomMenu(n) {
+    if (n <= 4) return { y0: BTN.y0, passo: BTN.passo, h: BTN.h, compacto: false };
+    if (n === 5) return { y0: BTN.y0, passo: 72, h: 56, compacto: false };
+    const y0 = n >= 9 ? 280 : 340;
+    const passo = Math.min(BTN.passo, Math.floor((712 - y0) / n));
+    return { y0, passo, h: passo - 8, compacto: passo < 60 };
   }
 
   function ativarMenu() {
     if (fade.dir !== 0) return;
     const it = paginaMenu().itens[menuP.sel];
-    if (it) it.acao();
+    if (!it) return;
+    SOM.tocar(it.voltar ? 'menuVoltar' : 'menuConfirmar');
+    it.acao();
   }
 
   function menuPrincipalTecla(e) {
     if (fade.dir !== 0) return;
-    const n = paginaMenu().itens.length;
+    const itens = paginaMenu().itens;
+    const n = itens.length;
+    const it = itens[menuP.sel];
     const c = e.code;
-    if (c === 'ArrowUp' || c === 'KeyW') menuP.sel = (menuP.sel + n - 1) % n;
-    else if (c === 'ArrowDown' || c === 'KeyS') menuP.sel = (menuP.sel + 1) % n;
+    if (c === 'ArrowUp' || c === 'KeyW') { menuP.sel = (menuP.sel + n - 1) % n; SOM.tocar('menuMover'); }
+    else if (c === 'ArrowDown' || c === 'KeyS') { menuP.sel = (menuP.sel + 1) % n; SOM.tocar('menuMover'); }
+    else if ((c === 'ArrowLeft' || c === 'KeyA') && it && it.ajusta) { it.ajusta(-1); SOM.tocar('menuMover'); }
+    else if ((c === 'ArrowRight' || c === 'KeyD') && it && it.ajusta) { it.ajusta(1); SOM.tocar('menuMover'); }
     else if ((c === 'Enter' || c === 'Space' || c === 'KeyF' || e.key === ',') && !e.repeat) ativarMenu();
-    else if ((c === 'Backspace' || c === 'KeyG' || e.key === '.') && !e.repeat) { if (menuP.pagina !== 'principal') irPagina('principal'); }
+    else if ((c === 'Backspace' || c === 'KeyG' || e.key === '.') && !e.repeat) { if (menuP.pagina !== 'principal') { SOM.tocar('menuVoltar'); voltarPagina(); } }
     else return;
     e.preventDefault();
   }
@@ -1887,20 +2387,21 @@
     const x = (ev.clientX - r.left) * CONFIG.tela.largura / r.width;
     const y = (ev.clientY - r.top) * CONFIG.tela.altura / r.height;
     const n = paginaMenu().itens.length;
+    const g = geomMenu(n);
     for (let i = 0; i < n; i++) {
-      const by = BTN.y0 + i * BTN.passo;
-      if (x >= BTN.cx - BTN.w / 2 && x <= BTN.cx + BTN.w / 2 && y >= by && y <= by + BTN.h) return i;
+      const by = g.y0 + i * g.passo;
+      if (x >= BTN.cx - BTN.w / 2 && x <= BTN.cx + BTN.w / 2 && y >= by && y <= by + g.h) return i;
     }
     return -1;
   }
   canvas.addEventListener('mousemove', (ev) => {
     if (!telaMenuPrincipal) { canvas.style.cursor = ''; return; }
     const i = botaoSobMouse(ev);
-    if (i >= 0) menuP.sel = i;
+    if (i >= 0 && i !== menuP.sel) { menuP.sel = i; SOM.tocar('menuMover'); }
     canvas.style.cursor = i >= 0 ? 'pointer' : '';
   });
   canvas.addEventListener('click', (ev) => {
-    if (!telaMenuPrincipal || menuAberto) return;
+    if (!telaMenuPrincipal || menuAberto || capturando) return;
     const i = botaoSobMouse(ev);
     if (i >= 0) { menuP.sel = i; ativarMenu(); }
   });
@@ -1910,8 +2411,8 @@
     if (menuP.avisoT > 0) menuP.avisoT -= dt;
   }
 
-  function desenharBotao(rot, x, y, sele, t) {
-    const w = BTN.w, h = BTN.h, s = BTN.inclina;
+  function desenharBotao(rot, x, y, sele, t, hBtn, compacto) {
+    const w = BTN.w, h = hBtn || BTN.h, s = BTN.inclina;
     const dx = sele ? 12 + Math.sin(t * 8) * 2 : 0;
     ctx.save();
     ctx.translate(x + dx, y);
@@ -1931,13 +2432,14 @@
     ctx.lineWidth = sele ? 4 : 3;
     ctx.strokeStyle = sele ? '#ffd24a' : '#7a2bd0';
     ctx.stroke();
-    if (sele) { // seta piscando ao lado
+    if (sele && !compacto) { // seta piscando ao lado
       ctx.fillStyle = '#ffd24a';
       const ax = -22 + Math.sin(t * 8) * 4;
       ctx.beginPath(); ctx.moveTo(ax, h / 2 - 12); ctx.lineTo(ax + 16, h / 2); ctx.lineTo(ax, h / 2 + 12); ctx.closePath(); ctx.fill();
     }
     ctx.restore();
-    textoSel(rot, x + dx + w / 2, y + h / 2 + 2, rot.length > 15 ? 15 : 20, sele ? '#ffffff' : '#e6d0ff');
+    const tam = compacto ? (rot.length > 24 ? 10 : 12) : (rot.length > 15 ? 15 : 20);
+    textoSel(rot, x + dx + w / 2, y + h / 2 + 2, tam, sele ? '#ffffff' : '#e6d0ff');
   }
 
   function desenharMenuPrincipal() {
@@ -1988,7 +2490,8 @@
 
     // botões entram da direita, um depois do outro
     const pag = paginaMenu();
-    if (pag.titulo) textoSel(pag.titulo, BTN.cx, BTN.y0 - 26, 13, '#d9b3ff');
+    const g = geomMenu(pag.itens.length);
+    if (pag.titulo) textoSel(pag.titulo, BTN.cx, g.y0 - 26, 13, '#d9b3ff');
     pag.itens.forEach((it, i) => {
       const ent = Math.max(0, Math.min(1, (T - menuP.entrouEm - 0.5 - i * 0.12) / 0.35));
       const ee = 1 - Math.pow(1 - ent, 3);
@@ -1996,14 +2499,18 @@
       ctx.save();
       ctx.globalAlpha = ee;
       const rot = typeof it.rot === 'function' ? it.rot() : it.rot;
-      desenharBotao(rot, BTN.cx - BTN.w / 2 + (1 - ee) * 420, BTN.y0 + i * BTN.passo, i === menuP.sel, T);
+      desenharBotao(rot, BTN.cx - BTN.w / 2 + (1 - ee) * 420, g.y0 + i * g.passo, i === menuP.sel, T, g.h, g.compacto);
       ctx.restore();
     });
 
+    const itSel = pag.itens[menuP.sel];
+    const dica = itSel && itSel.dica ? (typeof itSel.dica === 'function' ? itSel.dica() : itSel.dica) : '';
+    if (dica) textoSel(dica, VW / 2, 758, 10, '#ffe9a8');
     if (menuP.avisoT > 0) {
-      if (Math.floor(menuP.avisoT * 8) % 2 === 0) textoSel(menuP.aviso, BTN.cx, BTN.y0 + 3 * BTN.passo + 8, 13, '#ff9be6');
+      if (Math.floor(menuP.avisoT * 8) % 2 === 0) textoSel(menuP.aviso, BTN.cx, 734, 13, '#ff9be6');
     }
-    textoSel(pag.titulo ? 'SETAS OU W S ESCOLHEM   ENTER CONFIRMA   BACKSPACE VOLTA' : 'SETAS OU W S ESCOLHEM   ENTER CONFIRMA', VW / 2, 786, 10, '#d9b3ff');
+    const ajustavel = itSel && itSel.ajusta ? '  ← → AJUSTAM' : '';
+    textoSel(pag.titulo ? 'SETAS ESCOLHEM' + ajustavel + '  ENTER CONFIRMA  BACKSPACE VOLTA' : 'SETAS ESCOLHEM' + ajustavel + '   ENTER CONFIRMA', VW / 2, 786, 10, '#d9b3ff');
   }
 
   function coberturaImagem(im, x, y, w, h, alpha = 1) { // desenha a imagem preenchendo o retângulo (corta o excesso)
@@ -2195,6 +2702,7 @@
     cena.lista = lista; cena.i = 0; cena.f = 0; cena.tCena = 0; cena.tFala = 0;
     cena.fim = aoTerminar || null; cena.saindo = false;
     telaCutscene = true; telaSelecao = false; telaArena = false; telaInter = null;
+    SOM.musica('cutscene');
     soltarTudo();
     prepararFala();
   }
@@ -2216,6 +2724,7 @@
   // 1º toque: completa a fala · 2º toque: próxima fala/cena
   function avancarCutscene() {
     if (fade.dir !== 0 || cena.saindo) return;
+    SOM.tocar('cutsceneAvanca');
     if (!falaCompleta()) { cena.tFala = 1e9; return; }
     const sc = cena.lista[cena.i];
     if (cena.f + 1 < sc.falas.length) { cena.f++; cena.tFala = 0; prepararFala(); return; }
@@ -2339,6 +2848,7 @@
     campanha.ativa = true;
     telaCutscene = false; telaSelecao = false; telaArena = false; telaMenuPrincipal = false;
     telaInter = { tipo: 'fase', t: 0, sel: 0 };
+    SOM.tocar('faseInicio');
     CONFIG.hud.nomeEsq = ELENCO[idxElenco(CAMPANHA.heroi)].nome;
     CONFIG.hud.nomeDir = ELENCO[idxElenco(faseAtual().inimigo)].nome;
     atualizarRodape();
@@ -2357,6 +2867,7 @@
 
   // fim da partida na campanha: ganhou → próxima fase (ou fim) · perdeu → tela de derrota
   function resultadoCampanha(venceu) {
+    SOM.musica(venceu ? 'vitoria' : 'derrota');
     if (!venceu) { fadeOut(() => abrirTelaResultado('derrota')); return; }
     campanha.fase++;
     if (campanha.fase < CAMPANHA.fases.length) fadeOut(abrirCartaFase);
@@ -2558,6 +3069,7 @@
      Cada lutador começa com PARTIDA.coroas coroas. Quem perde um round perde uma coroa;
      quem ficar sem coroas primeiro perde a partida. (coroas: 2 em CONFIG.partida = "melhor de 3" de verdade) */
   const partida = { coroas: { esq: 3, dir: 3 }, rodada: 1, perdaT: { esq: 0, dir: 0 }, perdaI: { esq: -1, dir: -1 } };
+  let somRoundTocado = false; // o som de "ROUND N" desta rodada já tocou?
   let introT = 0;            // tempo restante do banner "ROUND N / FIGHT!" (a luta fica parada)
   let mostrarTags = false;   // tags P1/P2 sobre os lutadores (quando os dois são o mesmo personagem)
 
@@ -2595,6 +3107,8 @@
 
   function fimDaLuta() {
     if (fimDeLuta.tratado) return; // já encaminhado (ex.: esperando a transição da campanha)
+    if (fimDeLuta.partida) { SOM.tocar('vitoriaPartida'); if (!campanha.ativa) SOM.musica('vitoria'); }
+    else if (!fimDeLuta.empate) SOM.tocar('vitoriaRound');
     if (fimDeLuta.partida && campanha.ativa) {
       fimDeLuta.tratado = true;
       resultadoCampanha(fimDeLuta.partida.vencedor === lorranny); // "lorranny" = jogador 1
@@ -2621,6 +3135,7 @@
     lentaT = 0;
     fimDeLuta = null;
     introT = PARTIDA.tempoRound + PARTIDA.tempoFight;
+    somRoundTocado = false;
     for (const c of Object.values(combos)) { c.n = 0; c.janela = 0; c.fade = 0; c.pop = 0; }
     cam.iniciada = false; cam.divisao = 0; cam.alvoDiv = 0;
   }
@@ -2634,6 +3149,7 @@
       dt = Math.min(dt, 0.05); // evita saltos se a aba ficar em segundo plano
 
       atualizarFade(dt);
+      SOM.atualizar(dt);
       if (telaMenuPrincipal) {
         atualizarMenuPrincipal(dt);
       } else if (telaCutscene) {
@@ -2648,7 +3164,10 @@
         const dtJogo = dt * escalaDeTempo(); // tempo do jogo (mais curto na câmera lenta)
         if (lentaT > 0) lentaT -= dt;        // a câmera lenta dura em tempo real
         const parado = { esq: false, dir: false, cima: false, baixo: false, defesa: false, socoApertado: false, chuteApertado: false, cimaApertado: false };
+        const introAntes = introT;
         if (introT > 0) introT = Math.max(0, introT - dt);
+        if (!somRoundTocado && introAntes > 0) { somRoundTocado = true; SOM.tocar('round'); }
+        if (introAntes > PARTIDA.tempoFight && introT <= PARTIDA.tempoFight) SOM.tocar('fight');
         const travado = fimDeLuta || introT > 0; // fim de round ou banner de início: ninguém se mexe
         const entradaP1 = travado ? parado : lerEntrada('p1');
         const entradaP2 = travado ? parado : (modo === 'cpu' ? cpu.decidir(vitor, lorranny, dtJogo) : lerEntrada('p2'));
@@ -2708,6 +3227,7 @@ if (fimDeLuta && (fimDeLuta.tempo -= dt) <= 0) {
         get paradaT() { return paradaT; },
         get modo() { return modo; },
         definirModo, abrirMenu, fecharMenu, get menuAberto() { return menuAberto; },
+        opcoes, SOM, cfgCpu, ciclarDificuldade, paginaMenu, irPagina, aplicarVisual, get capturando() { return capturando; },
       };
     })
     .catch((erro) => {
