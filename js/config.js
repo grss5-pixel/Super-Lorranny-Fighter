@@ -148,8 +148,8 @@ const CONFIG = {
     ordem: ['facil', 'medio', 'dificil', 'radical'],
     niveis: {
       facil: {
-        nome: 'FÁCIL',
-        desc: 'DEVAGAR, QUASE NÃO DEFENDE E FICA PARADA QUANDO APANHA',
+        nome: 'BEBEZÃO',
+        desc: 'LENTO: QUASE NÃO DEFENDE E FICA PARADA QUANDO APANHA',
         alcance: 210, pausaMin: 0.9, pausaMax: 1.8,
         mistura: { soco: 0.6, chute: 0.3, socoAgachado: 0.1, chuteAgachado: 0 },
         agressividade: 0.45, pular: 0.1, recuar: 0.3, punir: 0.05, punirAtraso: 0.9,
@@ -157,7 +157,7 @@ const CONFIG = {
         stun: { nada: 0.7, defende: 0, contra: 0, foge: 0.3, atraso: [0.4, 0.8], duracao: [0.4, 0.7], reforcoCombo: 0, fogeCanto: 0 },
       },
       medio: {
-        nome: 'MÉDIO',
+        nome: 'COMUM',
         desc: 'EQUILIBRADA: DEFENDE ÀS VEZES E TENTA SE AFASTAR QUANDO APANHA',
         alcance: 230, pausaMin: 0.6, pausaMax: 1.2,
         mistura: { soco: 0.35, chute: 0.25, socoAgachado: 0.2, chuteAgachado: 0.2 },
@@ -166,7 +166,7 @@ const CONFIG = {
         stun: { nada: 0.35, defende: 0.3, contra: 0.1, foge: 0.25, atraso: [0.15, 0.35], duracao: [0.4, 0.8], reforcoCombo: 0.05, fogeCanto: 0.3 },
       },
       dificil: {
-        nome: 'DIFÍCIL',
+        nome: 'MANEIRO',
         desc: 'RÁPIDA: BLOQUEIA, CONTRA-ATACA E PULA PARA FORA DO CANTO',
         alcance: 245, pausaMin: 0.4, pausaMax: 0.85,
         mistura: { soco: 0.3, chute: 0.3, socoAgachado: 0.2, chuteAgachado: 0.2 },
