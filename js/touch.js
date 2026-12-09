@@ -134,24 +134,32 @@ body[data-tela="luta"] .tc-topo,body[data-tela="principal"] .tc-topo,body[data-t
 body[data-tela="arena"] .tc-topo,body[data-tela="inter"] .tc-topo,body[data-tela="cutscene"] .tc-topo{display:flex}
 body:not([data-tela="luta"]) .tc-pausa{display:none}
 
-/* direcional */
+/* direcional: 4 teclas em cruz */
 .tc-esq{left:calc(env(safe-area-inset-left,0px) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);
-  width:var(--d);height:var(--d);border-radius:50%;border:3px solid rgba(255,210,74,.55);background:rgba(40,10,70,.42)}
+  width:var(--d);height:var(--d);border:0;background:none}
 .tc-seta{position:absolute;width:34%;height:34%;display:flex;align-items:center;justify-content:center;
-  color:#ffd24a;border-radius:14px;pointer-events:none}
-.tc-seta::before{content:'';width:46%;height:46%;background:currentColor;clip-path:polygon(50% 0,100% 100%,0 100%)}
-.tc-seta.on{color:#fff;background:rgba(255,210,74,.38)}
-.tc-seta[data-d="cima"]{left:33%;top:5%}
-.tc-seta[data-d="baixo"]{left:33%;bottom:5%;transform:rotate(180deg)}
-.tc-seta[data-d="esq"]{left:5%;top:33%;transform:rotate(-90deg)}
-.tc-seta[data-d="dir"]{right:5%;top:33%;transform:rotate(90deg)}
+  color:#ffd24a;pointer-events:none;box-sizing:border-box;
+  border-radius:10px;border:2px solid #7a2bd0;border-bottom-width:6px;
+  background:linear-gradient(#3b1380,#220a52);box-shadow:0 2px 0 rgba(0,0,0,.45)}
+.tc-seta::before{content:'';width:42%;height:42%;background:currentColor;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.tc-seta.on{color:#2a0a4a;background:#ffd24a;border-color:#ffd24a;border-bottom-width:2px;transform:translateY(4px)}
+.tc-seta[data-d="cima"]{left:33%;top:0}
+.tc-seta[data-d="baixo"]{left:33%;bottom:0}
+.tc-seta[data-d="esq"]{left:0;top:33%}
+.tc-seta[data-d="dir"]{right:0;top:33%}
+.tc-seta[data-d="baixo"]::before{transform:rotate(180deg)}
+.tc-seta[data-d="esq"]::before{transform:rotate(-90deg)}
+.tc-seta[data-d="dir"]::before{transform:rotate(90deg)}
 
-/* botões */
-.tc-btn{position:absolute;width:var(--u);height:var(--u);border-radius:50%;border:3px solid #ffd24a;
-  background:rgba(80,20,130,.55);color:#ffd24a;font-size:calc(var(--u)*.125);line-height:1.3;text-align:center;
-  display:flex;align-items:center;justify-content:center;box-shadow:0 3px 0 rgba(0,0,0,.4);padding:0;
+/* botões: teclas */
+.tc-btn{position:absolute;width:var(--u);height:var(--u);box-sizing:border-box;
+  border-radius:14px;border:2px solid #7a2bd0;border-bottom-width:6px;
+  background:linear-gradient(#3b1380,#220a52);color:#ffd24a;
+  font-size:calc(var(--u)*.15);line-height:1.2;text-align:center;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 2px 0 rgba(0,0,0,.45);padding:0;
   font-family:inherit;touch-action:none;-webkit-appearance:none;appearance:none;cursor:pointer}
-.tc-btn.on{background:rgba(255,210,74,.78);color:#2a0a4a;transform:scale(.93)}
+.tc-btn.on{background:#ffd24a;color:#2a0a4a;border-color:#ffd24a;border-bottom-width:2px;transform:translateY(4px)}
 .tc-luta,.tc-menu{right:calc(env(safe-area-inset-right,0px) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);
   width:calc(var(--u)*2.4);height:calc(var(--u)*2.5)}
 .tc-luta .tc-soco{left:0;bottom:0}
@@ -166,10 +174,11 @@ body:not([data-tela="luta"]) .tc-pausa{display:none}
 /* pausa e tela cheia */
 .tc-topo{top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 10px);gap:8px;
   display:none}
-.tc-mini{position:static;width:46px;height:46px;border-radius:12px;border:3px solid #ffd24a;background:rgba(40,10,70,.6);
+.tc-mini{position:static;width:46px;height:46px;box-sizing:border-box;border-radius:10px;
+  border:2px solid #7a2bd0;border-bottom-width:6px;background:linear-gradient(#3b1380,#220a52);
   color:#ffd24a;display:flex;align-items:center;justify-content:center;padding:0;touch-action:none}
 .tc-mini svg{width:22px;height:22px;fill:currentColor}
-.tc-mini.on{background:rgba(255,210,74,.78);color:#2a0a4a}
+.tc-mini.on{background:#ffd24a;color:#2a0a4a;border-color:#ffd24a;border-bottom-width:2px}
 @media (orientation:portrait){
   .tc-topo{top:calc(env(safe-area-inset-top,0px) + 74.95vw + 8px)}
 }
