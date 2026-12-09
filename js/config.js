@@ -65,14 +65,13 @@ const CONFIG = {
     cameraLenta: { duracao: 2.0, escala: 0.25, suavizar: 0.5 }, // escala 0.25 = 4x mais devagar; suavizar = tempo para voltar ao normal
   },
 
-  // Defesa: segure a tecla para bloquear (só em pé, no chão). Preparação → bloqueio (segura) → recuperação.
-  // A guarda só vale a partir do quadro de bloqueio; na preparação e na recuperação o lutador ainda leva o golpe inteiro.
+  // Defesa: não há botão. Para bloquear, segure para TRÁS (em relação ao oponente) em pé, no chão, e leve o golpe.
+  // Ao aparar, toca o quadro de bloqueio e depois a recuperação.
   defesa: {
     fatorDano: 0.2,            // fração do dano que passa ao bloquear (0 = não sofre nada; 1 = sem defesa)
     recuo: 160,                // px/s: empurrão de quem bloqueou (menor que o de levar dano)
     duracaoRecuo: 0.10,        // segundos
     paradaAoDefender: 0.05,    // "paradinha" ao bloquear um golpe (segundos)
-    guardaAndandoParaTras: true, // andar para trás já bloqueia os golpes
     tempoGuardaAuto: 0.15,       // segundos mostrando o quadro de bloqueio após um bloqueio automático
   },
 
@@ -108,7 +107,7 @@ const CONFIG = {
   controlesSolo: {
     p1: {
       esq: { code: 'ArrowLeft' }, dir: { code: 'ArrowRight' }, cima: { code: 'ArrowUp' }, baixo: { code: 'ArrowDown' },
-      soco: { code: 'KeyA' }, chute: { code: 'KeyS' }, especial: { code: 'KeyD' }, defesa: { code: 'KeyF' },
+      soco: { code: 'KeyA' }, chute: { code: 'KeyS' }, especial: { code: 'KeyD' },
     },
   },
 
@@ -135,8 +134,7 @@ const CONFIG = {
   //     chanceDefender   chance de bloquear cada golpe seu que chega perto
   //     reacao           [min, max] segundos até a guarda subir (alto = ela é lenta e leva o golpe)
   //     duracaoDefesa    [min, max] segundos segurando a guarda
-  //     defesaRecuando   chance de bloquear andando para trás (em vez de parar e defender)
-  //   STUN (ela apanhou e está travada na animação de dano). Quando o stun acaba ela sorteia uma reação:
+    //   STUN (ela apanhou e está travada na animação de dano). Quando o stun acaba ela sorteia uma reação:
   //     nada / defende / contra / foge   pesos de cada reação
   //     atraso           [min, max] segundos parada antes de reagir
   //     duracao          [min, max] segundos que a reação dura
@@ -153,7 +151,7 @@ const CONFIG = {
         alcance: 210, pausaMin: 0.9, pausaMax: 1.8,
         mistura: { soco: 0.6, chute: 0.3, socoAgachado: 0.1, chuteAgachado: 0 },
         agressividade: 0.45, pular: 0.1, recuar: 0.3, punir: 0.05, punirAtraso: 0.9,
-        chanceDefender: 0.12, reacao: [0.35, 0.6], duracaoDefesa: [0.3, 0.5], defesaRecuando: 0,
+        chanceDefender: 0.12, reacao: [0.35, 0.6], duracaoDefesa: [0.3, 0.5], 
         stun: { nada: 0.7, defende: 0, contra: 0, foge: 0.3, atraso: [0.4, 0.8], duracao: [0.4, 0.7], reforcoCombo: 0, fogeCanto: 0 },
       },
       medio: {
@@ -162,7 +160,7 @@ const CONFIG = {
         alcance: 230, pausaMin: 0.6, pausaMax: 1.2,
         mistura: { soco: 0.35, chute: 0.25, socoAgachado: 0.2, chuteAgachado: 0.2 },
         agressividade: 0.7, pular: 0.3, recuar: 0.7, punir: 0.25, punirAtraso: 0.5,
-        chanceDefender: 0.35, reacao: [0.12, 0.3], duracaoDefesa: [0.35, 0.7], defesaRecuando: 0.1,
+        chanceDefender: 0.35, reacao: [0.12, 0.3], duracaoDefesa: [0.35, 0.7],
         stun: { nada: 0.35, defende: 0.3, contra: 0.1, foge: 0.25, atraso: [0.15, 0.35], duracao: [0.4, 0.8], reforcoCombo: 0.05, fogeCanto: 0.3 },
       },
       dificil: {
@@ -171,7 +169,7 @@ const CONFIG = {
         alcance: 245, pausaMin: 0.4, pausaMax: 0.85,
         mistura: { soco: 0.3, chute: 0.3, socoAgachado: 0.2, chuteAgachado: 0.2 },
         agressividade: 0.85, pular: 0.45, recuar: 0.9, punir: 0.55, punirAtraso: 0.3,
-        chanceDefender: 0.55, reacao: [0.05, 0.16], duracaoDefesa: [0.4, 0.8], defesaRecuando: 0.25,
+        chanceDefender: 0.55, reacao: [0.05, 0.16], duracaoDefesa: [0.4, 0.8],
         stun: { nada: 0.1, defende: 0.4, contra: 0.3, foge: 0.2, atraso: [0.05, 0.15], duracao: [0.5, 0.9], reforcoCombo: 0.1, fogeCanto: 0.6 },
       },
       radical: {
@@ -180,7 +178,7 @@ const CONFIG = {
         alcance: 260, pausaMin: 0.22, pausaMax: 0.55,
         mistura: { soco: 0.25, chute: 0.35, socoAgachado: 0.15, chuteAgachado: 0.25 },
         agressividade: 1, pular: 0.6, recuar: 1.1, punir: 0.85, punirAtraso: 0.12,
-        chanceDefender: 0.8, reacao: [0, 0.06], duracaoDefesa: [0.45, 0.9], defesaRecuando: 0.45,
+        chanceDefender: 0.8, reacao: [0, 0.06], duracaoDefesa: [0.45, 0.9],
         stun: { nada: 0, defende: 0.45, contra: 0.4, foge: 0.15, atraso: [0, 0.05], duracao: [0.5, 1.0], reforcoCombo: 0.15, fogeCanto: 0.9 },
       },
     },

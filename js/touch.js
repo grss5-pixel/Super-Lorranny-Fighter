@@ -3,7 +3,7 @@
    Depende de js/game.js (usa window.__jogo). Não precisa mexer no game.js.
 
    - Liga sozinho em telas de toque (ou force com ?toque=1 na URL; desligue com ?toque=0).
-   - Na luta: direcional (← → ↑ pular · ↓ agachar, diagonais valem) + SOCO / CHUTE / DEFESA (segurar) / ESP.
+   - Na luta: direcional (← → ↑ pular · ↓ agachar, diagonais valem) + SOCO / CHUTE / ESP. (A defesa é segurar o direcional para trás.)
    - Nos menus, seleção, cutscenes: direcional + OK + VOLTAR.
    - Controla o P1. (O P2 continua no teclado ou é o computador.)
    ========================================================================== */
@@ -14,7 +14,7 @@
   const forcar = params.get('toque');
   if (forcar === '0') return;
 
-  const ACOES = ['esq', 'dir', 'cima', 'baixo', 'soco', 'chute', 'especial', 'defesa'];
+  const ACOES = ['esq', 'dir', 'cima', 'baixo', 'soco', 'chute', 'especial'];
   const mantido = Object.fromEntries(ACOES.map((a) => [a, false])); // o que os dedos estão segurando
   const escrito = Object.assign({}, mantido);                        // o que já foi passado ao jogo
   let ativo = false;
@@ -164,7 +164,6 @@ body:not([data-tela="luta"]) .tc-pausa{display:none}
   width:calc(var(--u)*2.4);height:calc(var(--u)*2.5)}
 .tc-luta .tc-soco{left:0;bottom:0}
 .tc-luta .tc-chute{right:0;bottom:calc(var(--u)*.45)}
-.tc-luta .tc-defesa{left:calc(var(--u)*.3);top:0}
 .tc-luta .tc-esp{right:calc(var(--u)*.15);top:0;width:calc(var(--u)*.72);height:calc(var(--u)*.72);
   font-size:calc(var(--u)*.11);opacity:.7}
 .tc-menu{height:calc(var(--u)*1.9)}
@@ -269,7 +268,6 @@ body:not([data-tela="luta"]) .tc-pausa{display:none}
       <div class="tc tc-luta">
         <button type="button" class="tc-btn tc-soco" data-a="soco">SOCO</button>
         <button type="button" class="tc-btn tc-chute" data-a="chute">CHUTE</button>
-        <button type="button" class="tc-btn tc-defesa" data-a="defesa">DEFESA</button>
         <button type="button" class="tc-btn tc-esp" data-a="especial">ESP</button>
       </div>
       <div class="tc tc-menu">
