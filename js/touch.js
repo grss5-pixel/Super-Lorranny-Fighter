@@ -78,6 +78,7 @@
     if (tela === 'luta') {
       if (acao === 'cima' || acao === 'soco' || acao === 'chute') J.pendentes.p1[acao] = true; // "apertou agora"
       J.teclas.p1[acao] = true;
+      escrito[acao] = true; // garante que um toque muito rápido também seja solto depois
     } else if (['esq', 'dir', 'cima', 'baixo'].includes(acao)) {
       navegar(acao);
     }
@@ -233,7 +234,13 @@ body:not([data-tela="luta"]) .tc-pausa{display:none}
       const dx = (ev.clientX - (r.left + r.width / 2)) / (r.width / 2);
       const dy = (ev.clientY - (r.top + r.height / 2)) / (r.height / 2);
       const z = 0.26, ax = Math.abs(dx), ay = Math.abs(dy);
-      // só vale a diagonal se o dedo estiver mesmo na diagonal (evita pular sem querer)
+      // botões ↖ ↗: o quadrado inteiro do canto vale como pulo para o lado
+      // (cada tecla ocupa 34% do direcional, então o canto começa em 1 - 2 * 0.34 = 0.32)
+      if (dy < -0.32 && ax > 0.32) {
+        aplicar({ esq: dx < 0, dir: dx > 0, cima: true, baixo: false });
+        return;
+      }
+      // fora dos cantos: só vale a diagonal se o dedo estiver mesmo na diagonal
       aplicar({
         esq: dx < -z && ax > ay * 0.55,
         dir: dx > z && ax > ay * 0.55,
