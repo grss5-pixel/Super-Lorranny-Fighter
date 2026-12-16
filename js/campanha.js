@@ -2,9 +2,9 @@
    CAMPANHA — cutscenes, cartão de fase, telas de derrota/fim.
    (script comum: compartilha as variáveis dos outros arquivos de js/)
    ========================================================================== */
-
+ 
 'use strict';
-
+ 
 /* ---------- Modo campanha ----------
    Fluxo: menu principal → CAMPANHA → cutscene inicial → cartão "FASE 1" → luta → cartão "FASE 2" → luta → fim.
    Perdeu a partida: tela de derrota (tentar de novo / menu). As fases e a cutscene ficam em CONFIG.campanha. */
@@ -30,6 +30,40 @@ function iniciarCampanha() {
     atualizarMenu();
     if (CAMPANHA.cutsceneInicial.length) abrirCutscene(CAMPANHA.cutsceneInicial, abrirCartaFase);
     else abrirCartaFase();
+  });
+}
+ 
+/* ---------- botão "Menu principal" (cutscene e cartão de fase) ---------- */
+const BTN_SAIR = { w: 230, h: 40, margem: 20 };
+function caixaSair() {
+  return { x: CONFIG.tela.largura - BTN_SAIR.w - BTN_SAIR.margem, y: BTN_SAIR.margem, w: BTN_SAIR.w, h: BTN_SAIR.h };
+}
+function sairSobMouse(ev) {
+  const r = canvas.getBoundingClientRect();
+  const x = (ev.clientX - r.left) * CONFIG.tela.largura / r.width;
+  const y = (ev.clientY - r.top) * CONFIG.tela.altura / r.height;
+  const b = caixaSair();
+  return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+}
+function desenharBotaoSair() {
+  const b = caixaSair();
+  ctx.save();
+  ctx.fillStyle = 'rgba(14,4,38,0.88)';
+  ctx.fillRect(b.x, b.y, b.w, b.h);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#b04bff';
+  ctx.strokeRect(b.x, b.y, b.w, b.h);
+  ctx.restore();
+  textoSel('MENU PRINCIPAL', b.x + b.w / 2, b.y + b.h / 2 + 1, 12, '#f5e6ff');
+}
+function sairDaCampanha() {
+  if (fade.dir !== 0 || cena.saindo) return;
+  cena.saindo = true; // trava o avanço das falas durante a transição
+  canvas.style.cursor = '';
+  fadeOut(() => {
+    telaCutscene = false; telaInter = null;
+    cena.saindo = false; cena.fim = null;
+    abrirMenuPrincipal();
   });
 }
  
@@ -203,6 +237,7 @@ function desenharCutscene() {
   ctx.restore();
  
   textoSel('ENTER OU A AVANÇA   ESC PULA', VW / 2, VH - 22, 10, '#a98ad8');
+  desenharBotaoSair();
 }
  
 /* ---------- telas da campanha (cartão de fase, derrota, fim) ---------- */
@@ -279,12 +314,17 @@ function botaoInterSobMouse(ev) {
   return -1;
 }
 canvas.addEventListener('mousemove', (ev) => {
-  if (!telaInter || telaInter.tipo === 'fase') return;
+  if (telaCutscene || (telaInter && telaInter.tipo === 'fase')) {
+    canvas.style.cursor = sairSobMouse(ev) ? 'pointer' : '';
+    return;
+  }
+  if (!telaInter) return;
   const i = botaoInterSobMouse(ev);
   if (i >= 0) telaInter.sel = i;
   canvas.style.cursor = i >= 0 ? 'pointer' : '';
 });
 canvas.addEventListener('click', (ev) => {
+  if ((telaCutscene || (telaInter && telaInter.tipo === 'fase')) && sairSobMouse(ev)) { sairDaCampanha(); return; }
   if (telaCutscene) { avancarCutscene(); return; }
   if (!telaInter || telaInter.tipo === 'fase') return;
   const i = botaoInterSobMouse(ev);
@@ -350,6 +390,7 @@ function desenharCartaFase() {
   ctx.restore();
   textoSel(ar.nome, VW / 2, 760, 14, '#d9b3ff');
   textoSel('ENTER OU A COMEÇA   ESC MENU', VW / 2, 792, 9, '#8a6cc0');
+  desenharBotaoSair();
 }
  
 // telas de derrota e de fim (demo): título, frase e botões
@@ -391,4 +432,5 @@ function desenharResultado() {
   });
   textoSel('SETAS OU W S ESCOLHEM   ENTER CONFIRMA', VW / 2, 786, 10, '#d9b3ff');
 }
+ 
  

@@ -2,9 +2,9 @@
    ENTRADA — teclado, mapas de teclas, rodapé de controles e menu de pausa.
    (script comum: compartilha as variáveis dos outros arquivos de js/)
    ========================================================================== */
-
+ 
 'use strict';
-
+ 
 const ACOES = ['esq', 'dir', 'cima', 'baixo', 'soco', 'chute', 'especial'];
 const JOGADORES = ['p1', 'p2'];
  
@@ -217,7 +217,7 @@ function acaoMenu(acao) {
     definirModo(acao);
   } else if (acao === 'principal') {
     fecharMenu();
-    abrirMenuPrincipal();
+    fadeOut(abrirMenuPrincipal); // mesma transição do Esc
   } else if (acao === 'selecao') {
     fecharMenu();
     abrirSelecao();
@@ -235,5 +235,17 @@ function definirModo(m) {
   fecharMenu();
 }
  
+// garante o botão "Menu principal" na pausa (copia o visual de um botão que já existe)
+if (menuBotoes.length && !menuBotoes.some((b) => b.dataset.acao === 'principal')) {
+  const ultimo = menuBotoes[menuBotoes.length - 1];
+  const sair = ultimo.cloneNode(false);
+  sair.removeAttribute('id');
+  sair.dataset.acao = 'principal';
+  sair.textContent = 'MENU PRINCIPAL';
+  ultimo.after(sair);
+  menuBotoes.push(sair);
+}
+ 
 menuBotoes.forEach((b) => b.addEventListener('click', () => acaoMenu(b.dataset.acao)));
+ 
  
