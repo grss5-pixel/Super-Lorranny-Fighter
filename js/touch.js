@@ -1,7 +1,7 @@
 /* ==========================================================================
    SUPER LORRANNY FIGHTER — controles de toque (celular / tablet)
    Depende de js/game.js (usa window.__jogo). Não precisa mexer no game.js.
-
+ 
    - Liga sozinho em telas de toque (ou force com ?toque=1 na URL; desligue com ?toque=0).
    - Na luta: direcional (← → ↑ pular · ↓ agachar, diagonais valem) + SOCO / CHUTE / ESP. (A defesa é segurar o direcional para trás.)
    - Nos menus, seleção, cutscenes: direcional + OK + VOLTAR.
@@ -9,11 +9,11 @@
    ========================================================================== */
 (() => {
   'use strict';
-
+ 
   const params = new URLSearchParams(location.search);
   const forcar = params.get('toque');
   if (forcar === '0') return;
-
+ 
   const ACOES = ['esq', 'dir', 'cima', 'baixo', 'soco', 'chute', 'especial'];
   const mantido = Object.fromEntries(ACOES.map((a) => [a, false])); // o que os dedos estão segurando
   const escrito = Object.assign({}, mantido);                        // o que já foi passado ao jogo
@@ -22,7 +22,7 @@
   let J = null;
   let raiz = null;
   let repeticao = null;
-
+ 
   /* ---------------------------------------------------------------- estado do jogo */
   function telaAtual() {
     J = window.__jogo;
@@ -36,16 +36,16 @@
     if (J.telaSelecao) return 'selecao';
     return 'luta';
   }
-
+ 
   function vibrar() { try { if (navigator.vibrate) navigator.vibrate(8); } catch (_) { /* tudo bem */ } }
-
+ 
   /* ---------------------------------------------------------------- teclas sintéticas (menus) */
   function enviarTecla(code, key) {
     const init = { code, key: key || code, bubbles: true, cancelable: true };
     window.dispatchEvent(new KeyboardEvent('keydown', init));
     window.dispatchEvent(new KeyboardEvent('keyup', init));
   }
-
+ 
   // na seleção, as setas só movem o P1 se baterem com o mapa dele; por isso usamos o mapa do P1
   function codigoNav(acao) {
     if (J && (tela === 'selecao' || tela === 'arena')) {
@@ -54,16 +54,16 @@
     }
     return { esq: 'ArrowLeft', dir: 'ArrowRight', cima: 'ArrowUp', baixo: 'ArrowDown' }[acao];
   }
-
+ 
   function teclaVoltar() {
     if (tela === 'cutscene' || tela === 'inter' || tela === 'captura') return 'Escape';
     return 'Backspace';
   }
-
+ 
   function pararRepeticao() {
     if (repeticao) { clearTimeout(repeticao.t1); clearInterval(repeticao.t2); repeticao = null; }
   }
-
+ 
   function navegar(acao) {
     enviarTecla(codigoNav(acao));
     pararRepeticao();
@@ -71,7 +71,7 @@
     r.t1 = setTimeout(() => { r.t2 = setInterval(() => enviarTecla(codigoNav(acao)), 150); }, 360);
     repeticao = r;
   }
-
+ 
   /* ---------------------------------------------------------------- direção / ação */
   function pressionar(acao) {
     mantido[acao] = true;
@@ -82,12 +82,12 @@
       navegar(acao);
     }
   }
-
+ 
   function soltar(acao) {
     mantido[acao] = false;
     if (repeticao && repeticao.acao === acao) pararRepeticao();
   }
-
+ 
   // chamado a cada quadro: mantém no jogo o que está sendo segurado (sobrevive a pausa e a trocas de tela)
   function sincronizar() {
     if (tela !== 'luta' || !J) return;
@@ -97,13 +97,13 @@
       escrito[a] = mantido[a];
     }
   }
-
+ 
   function soltarTudoToque() {
     for (const a of ACOES) mantido[a] = false;
     pararRepeticao();
     if (raiz) raiz.querySelectorAll('.on').forEach((el) => el.classList.remove('on'));
   }
-
+ 
   /* ---------------------------------------------------------------- interface */
   const CSS = `
 body.modo-toque{margin:0!important;overflow:hidden!important;position:fixed;inset:0;width:100%;height:100%;
@@ -119,11 +119,11 @@ body.modo-toque .palco canvas{width:100%!important;height:auto!important;max-hei
 @media (orientation:portrait){
   body.modo-toque .cena{justify-content:flex-start!important;padding-top:env(safe-area-inset-top,0px)!important}
 }
-
+ 
 .tc{position:fixed;z-index:50;display:none;touch-action:none;font-family:'Press Start 2P',monospace;
   --u:clamp(56px,15.5vmin,92px);--d:clamp(128px,34vmin,188px);-webkit-user-select:none;user-select:none}
 @media (orientation:portrait){.tc{--u:clamp(64px,19vmin,98px);--d:clamp(150px,42vmin,214px)}}
-
+ 
 /* quais grupos aparecem em cada tela */
 body[data-tela="luta"] .tc-esq,body[data-tela="principal"] .tc-esq,body[data-tela="selecao"] .tc-esq,
 body[data-tela="arena"] .tc-esq,body[data-tela="inter"] .tc-esq{display:block}
@@ -133,7 +133,7 @@ body[data-tela="cutscene"] .tc-menu,body[data-tela="inter"] .tc-menu,body[data-t
 body[data-tela="luta"] .tc-topo,body[data-tela="principal"] .tc-topo,body[data-tela="selecao"] .tc-topo,
 body[data-tela="arena"] .tc-topo,body[data-tela="inter"] .tc-topo,body[data-tela="cutscene"] .tc-topo{display:flex}
 body:not([data-tela="luta"]) .tc-pausa{display:none}
-
+ 
 /* direcional: 4 teclas em cruz */
 .tc-esq{left:calc(env(safe-area-inset-left,0px) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);
   width:var(--d);height:var(--d);border:0;background:none}
@@ -147,10 +147,14 @@ body:not([data-tela="luta"]) .tc-pausa{display:none}
 .tc-seta[data-d="baixo"]{left:33%;bottom:0}
 .tc-seta[data-d="esq"]{left:0;top:33%}
 .tc-seta[data-d="dir"]{right:0;top:33%}
+.tc-seta[data-d="cima-esq"]{left:0;top:0}
+.tc-seta[data-d="cima-dir"]{right:0;top:0}
 .tc-seta[data-d="baixo"]::before{transform:rotate(180deg)}
+.tc-seta[data-d="cima-esq"]::before{transform:rotate(-45deg)}
+.tc-seta[data-d="cima-dir"]::before{transform:rotate(45deg)}
 .tc-seta[data-d="esq"]::before{transform:rotate(-90deg)}
 .tc-seta[data-d="dir"]::before{transform:rotate(90deg)}
-
+ 
 /* botões: teclas */
 .tc-btn{position:absolute;width:var(--u);height:var(--u);box-sizing:border-box;
   border-radius:14px;border:2px solid #7a2bd0;border-bottom-width:6px;
@@ -169,7 +173,7 @@ body:not([data-tela="luta"]) .tc-pausa{display:none}
 .tc-menu{height:calc(var(--u)*1.9)}
 .tc-menu .tc-ok{right:0;bottom:calc(var(--u)*.45);width:calc(var(--u)*1.15);height:calc(var(--u)*1.15);font-size:calc(var(--u)*.2)}
 .tc-menu .tc-voltar{left:0;bottom:0}
-
+ 
 /* pausa e tela cheia */
 .tc-topo{top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 10px);gap:8px;
   display:none}
@@ -182,10 +186,10 @@ body:not([data-tela="luta"]) .tc-pausa{display:none}
   .tc-topo{top:calc(env(safe-area-inset-top,0px) + 74.95vw + 8px)}
 }
 `;
-
+ 
   const SVG_PAUSA = '<svg viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16"/><rect x="14" y="4" width="5" height="16"/></svg>';
   const SVG_TELA = '<svg viewBox="0 0 24 24"><path d="M3 3h7v3H6v4H3V3zm11 0h7v7h-3V6h-4V3zM3 14h3v4h4v3H3v-7zm15 0h3v7h-7v-3h4v-4z"/></svg>';
-
+ 
   function ligarBotao(el, descer, subir) {
     let preso = false;
     el.addEventListener('pointerdown', (ev) => {
@@ -207,20 +211,23 @@ body:not([data-tela="luta"]) .tc-pausa{display:none}
     el.addEventListener('pointercancel', fim);
     el.addEventListener('lostpointercapture', fim);
   }
-
+ 
   function ligarDirecional(el) {
     let id = null;
     const setas = {};
     el.querySelectorAll('.tc-seta').forEach((s) => { setas[s.dataset.d] = s; });
-
+ 
     function aplicar(novo) {
       for (const d of ['esq', 'dir', 'cima', 'baixo']) {
         if (novo[d] === mantido[d]) continue;
         if (novo[d]) pressionar(d); else soltar(d);
         setas[d].classList.toggle('on', novo[d]);
       }
+      // diagonais: acendem quando o dedo está no canto (cima + lado ao mesmo tempo)
+      setas['cima-esq'].classList.toggle('on', !!(novo.cima && novo.esq));
+      setas['cima-dir'].classList.toggle('on', !!(novo.cima && novo.dir));
     }
-
+ 
     function ler(ev) {
       const r = el.getBoundingClientRect();
       const dx = (ev.clientX - (r.left + r.width / 2)) / (r.width / 2);
@@ -234,7 +241,7 @@ body:not([data-tela="luta"]) .tc-pausa{display:none}
         baixo: dy > z && ay > ax * 0.55,
       });
     }
-
+ 
     el.addEventListener('pointerdown', (ev) => {
       ev.preventDefault();
       if (id !== null) return;
@@ -253,17 +260,18 @@ body:not([data-tela="luta"]) .tc-pausa{display:none}
     el.addEventListener('pointercancel', fim);
     el.addEventListener('lostpointercapture', fim);
   }
-
+ 
   function montar() {
     const st = document.createElement('style');
     st.textContent = CSS;
     document.head.appendChild(st);
-
+ 
     raiz = document.createElement('div');
     raiz.innerHTML = `
       <div class="tc tc-esq" id="tc-dpad">
         <span class="tc-seta" data-d="cima"></span><span class="tc-seta" data-d="baixo"></span>
         <span class="tc-seta" data-d="esq"></span><span class="tc-seta" data-d="dir"></span>
+        <span class="tc-seta" data-d="cima-esq"></span><span class="tc-seta" data-d="cima-dir"></span>
       </div>
       <div class="tc tc-luta">
         <button type="button" class="tc-btn tc-soco" data-a="soco">SOCO</button>
@@ -280,22 +288,22 @@ body:not([data-tela="luta"]) .tc-pausa{display:none}
       </div>`;
     while (raiz.firstChild) document.body.appendChild(raiz.firstChild);
     raiz = document.body;
-
+ 
     ligarDirecional(document.getElementById('tc-dpad'));
-
+ 
     document.querySelectorAll('.tc-luta .tc-btn').forEach((b) => {
       const a = b.dataset.a;
       ligarBotao(b, () => pressionar(a), () => soltar(a));
     });
-
+ 
     const ok = document.querySelector('.tc-ok');
     const voltar = document.querySelector('.tc-voltar');
     ligarBotao(ok, () => enviarTecla('Enter'));
     ligarBotao(voltar, () => enviarTecla(teclaVoltar()));
-
+ 
     const pausa = document.querySelector('.tc-pausa');
     ligarBotao(pausa, () => { if (J && tela === 'luta') { soltarTudoToque(); J.abrirMenu(); } });
-
+ 
     const telaCheia = document.querySelector('.tc-tela');
     const el = document.documentElement;
     const pedir = el.requestFullscreen || el.webkitRequestFullscreen;
@@ -310,16 +318,16 @@ body:not([data-tela="luta"]) .tc-pausa{display:none}
         if (p && p.then) p.then(trava).catch(() => {}); else trava();
       });
     }
-
+ 
     // segurança: sem esse bloqueio, segurar um botão por muito tempo abre o menu de contexto
     document.addEventListener('contextmenu', (ev) => { if (ev.target.closest && ev.target.closest('.tc')) ev.preventDefault(); });
     window.addEventListener('blur', soltarTudoToque);
     document.addEventListener('visibilitychange', () => { if (document.hidden) soltarTudoToque(); });
-
+ 
     document.body.dataset.tela = tela;
     ciclo();
   }
-
+ 
   function ciclo() {
     requestAnimationFrame(ciclo);
     const nova = telaAtual();
@@ -332,14 +340,14 @@ body:not([data-tela="luta"]) .tc-pausa{display:none}
     }
     sincronizar();
   }
-
+ 
   function ativar() {
     if (ativo) return;
     ativo = true;
     document.body.classList.add('modo-toque');
     montar();
   }
-
+ 
   function iniciar() {
     if (forcar === '1') { ativar(); return; }
     const toque = (window.matchMedia && matchMedia('(pointer: coarse)').matches) ||
@@ -348,6 +356,6 @@ body:not([data-tela="luta"]) .tc-pausa{display:none}
     // celular/tablet que não foi detectado acima: liga no primeiro toque
     window.addEventListener('pointerdown', (ev) => { if (ev.pointerType === 'touch') ativar(); }, { passive: true });
   }
-
+ 
   if (document.body) iniciar(); else document.addEventListener('DOMContentLoaded', iniciar);
 })();
