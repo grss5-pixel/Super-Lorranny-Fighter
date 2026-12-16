@@ -1,6 +1,6 @@
 /* SUPER LORRANNY FIGHTER — service worker (jogo offline)
    Para publicar uma versão nova do jogo: mude o número em VERSAO. */
-const VERSAO = 'v5';
+const VERSAO = 'v6';
 const CACHE = 'slf-' + VERSAO;
  
 const SCRIPTS = [
@@ -8,11 +8,14 @@ const SCRIPTS = [
   'menu-principal', 'nucleo', 'opcoes', 'partida', 'pwa', 'render', 'selecao', 'sprites', 'touch',
 ].map((n) => './js/' + n + '.js');
  
+// arquivos essenciais: se algum faltar, a instalação falha (melhor do que um jogo quebrado offline)
 const BASE = [
-  './', './index.html', './manifest.webmanifest',
+  './', './index.html', './manifest.webmanifest', './css/style.css',
   ...SCRIPTS,
-  './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
+ 
+// ícones: se algum faltar, não derruba a instalação
+const ICONES = ['./icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
  
 const ASSETS = [
   'arena/arena-fundo', 'arena/arena-neon', 'arena/arena-sakura',
@@ -28,12 +31,15 @@ const GOLPES = [
 // só entram no cache os arquivos que existirem (cada personagem usa um subconjunto)
 const SPRITES = PERSONAGENS.flatMap((p) => GOLPES.map((g) => `./assets/sprites/${p}-${g}.png`));
  
+// 'reload' ignora o cache HTTP do navegador/servidor: o cache novo nunca guarda cópia velha
+const fresco = (u) => new Request(u, { cache: 'reload' });
+ 
 self.addEventListener('install', (ev) => {
   ev.waitUntil((async () => {
     const c = await caches.open(CACHE);
-    await c.addAll(BASE);
+    await c.addAll(BASE.map(fresco));
     // um arquivo que falhe (ou não exista) não derruba a instalação
-    await Promise.all([...ASSETS, ...SPRITES].map((u) => c.add(u).catch(() => {})));
+    await Promise.all([...ICONES, ...ASSETS, ...SPRITES].map((u) => c.add(fresco(u)).catch(() => {})));
     await self.skipWaiting();
   })());
 });
@@ -50,15 +56,27 @@ self.addEventListener('fetch', (ev) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
  
-  // páginas: tenta a rede primeiro (pega atualização), cai no cache se estiver offline
+  // páginas: rede primeiro (pega atualização), cai no cache se estiver offline
   if (req.mode === 'navigate') {
-    ev.respondWith(fetch(req).then((r) => { const cp = r.clone(); caches.open(CACHE).then((c) => c.put('./index.html', cp)); return r; })
-      .catch(() => caches.match('./index.html')));
+    ev.respondWith(fetch(req, { cache: 'no-cache' }).then((r) => {
+      if (r.ok) { const cp = r.clone(); caches.open(CACHE).then((c) => c.put('./index.html', cp)); }
+      return r;
+    }).catch(() => caches.match('./index.html')));
     return;
   }
  
-  // arquivos do jogo: cache primeiro (rápido e funciona offline); busca na rede só se faltar
   if (url.origin === location.origin) {
+    // código (js, css, manifest): rede primeiro, cache só como reserva offline.
+    // São arquivos pequenos, e assim o celular nunca fica preso numa versão velha.
+    if (/\.(js|css|webmanifest)$/.test(url.pathname)) {
+      ev.respondWith(fetch(req, { cache: 'no-cache' }).then((r) => {
+        if (r.ok) { const cp = r.clone(); caches.open(CACHE).then((c) => c.put(req, cp)); }
+        return r;
+      }).catch(() => caches.match(req, { ignoreSearch: true })));
+      return;
+    }
+ 
+    // imagens e sprites: cache primeiro (rápido e funciona offline); busca na rede só se faltar
     ev.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((r) => {
       if (r.ok) { const cp = r.clone(); caches.open(CACHE).then((c) => c.put(req, cp)); }
       return r;

@@ -2,24 +2,38 @@
    Carregue DEPOIS do touch.js. Não mexe no game.js. */
 (() => {
   'use strict';
-
+ 
   // 1) service worker (jogo funciona offline depois da primeira visita)
+  //    e procura versão nova sozinho, sem o jogador precisar limpar nada
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    // só recarrega se já existia um worker antes: na primeira visita não há nada para atualizar
+    const tinhaWorker = !!navigator.serviceWorker.controller;
+    let recarregou = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!tinhaWorker || recarregou) return;
+      recarregou = true;
+      location.reload(); // roda a versão nova do jogo logo que ela é instalada
+    });
+ 
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => { /* sem SW: o jogo roda normal, só não fica offline */ });
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+        reg.update();                                                            // ao abrir
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update(); }); // ao voltar pro app
+        setInterval(() => reg.update(), 30 * 60 * 1000);                          // a cada 30 min com o app aberto
+      }).catch(() => { /* sem SW: o jogo roda normal, só não fica offline */ });
     });
   }
-
+ 
   // 2) o jogo roda instalado (tela cheia sem barra do navegador)?
   const instalado = () =>
     (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches)) ||
     navigator.standalone === true;
-
+ 
   // 3) travas de comportamento do navegador que atrapalham um jogo
   document.addEventListener('gesturestart', (e) => e.preventDefault());          // zoom por pinça (iOS)
   document.addEventListener('dblclick', (e) => e.preventDefault());              // zoom por toque duplo
   document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
-
+ 
   // 4) mantém a tela ligada durante o jogo
   let trava = null;
   async function pedirTela() {
@@ -27,7 +41,7 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pedirTela(); });
   window.addEventListener('pointerdown', pedirTela, { once: true });
-
+ 
   // 5) botão/aviso "INSTALAR"
   let evInstalar = null;
   const estilo = document.createElement('style');
@@ -38,12 +52,12 @@
   .pwa-aviso button{font:inherit;color:#2a0a4a;background:#ffd24a;border:0;border-radius:8px;padding:8px 10px;cursor:pointer}
   .pwa-aviso .x{background:transparent;color:#ffd24a;padding:4px 8px}`;
   document.head.appendChild(estilo);
-
+ 
   const aviso = document.createElement('div');
   aviso.className = 'pwa-aviso';
   document.addEventListener('DOMContentLoaded', () => document.body.appendChild(aviso));
   if (document.body) document.body.appendChild(aviso);
-
+ 
   const mostrar = (html, botao, aoClicar) => {
     if (instalado() || sessionStorage.getItem('pwa-fechou')) return;
     aviso.innerHTML = `<span>${html}</span>` + (botao ? `<button type="button" class="ok">${botao}</button>` : '') + '<button type="button" class="x" aria-label="Fechar">X</button>';
@@ -53,7 +67,7 @@
     aviso.querySelector('.x').onclick = () => { aviso.style.display = 'none'; try { sessionStorage.setItem('pwa-fechou', '1'); } catch (_) { /* tudo bem */ } };
     setTimeout(() => { aviso.style.display = 'none'; }, 9000);
   };
-
+ 
   // Android/Chrome: o navegador avisa que dá para instalar
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
@@ -61,15 +75,16 @@
     mostrar('INSTALE O JOGO NO CELULAR', 'INSTALAR', async () => { evInstalar.prompt(); await evInstalar.userChoice; evInstalar = null; });
   });
   window.addEventListener('appinstalled', () => { aviso.style.display = 'none'; });
-
+ 
   // iPhone/iPad (Safari não tem botão de instalar): mostra a dica
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (ios && !instalado()) {
     window.addEventListener('load', () => setTimeout(() => mostrar('NO SAFARI: TOQUE EM COMPARTILHAR E "ADICIONAR À TELA DE INÍCIO"'), 1500));
   }
-
+ 
   // 6) pede paisagem quando possível (o jogo é 4:3 e fica melhor deitado)
   if (instalado() && screen.orientation && screen.orientation.lock) {
     screen.orientation.lock('landscape').catch(() => {});
   }
 })();
+ 
