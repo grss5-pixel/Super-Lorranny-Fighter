@@ -2,14 +2,23 @@
    MENU PRINCIPAL — páginas do menu, configurações, controles e transições (fade).
    (script comum: compartilha as variáveis dos outros arquivos de js/)
    ========================================================================== */
-
+ 
 'use strict';
-
+ 
 /* ---------- Menu principal ---------- */
 let telaMenuPrincipal = false;
 const menuP = { pagina: 'principal', sel: 0, t: 0, entrouEm: 0, aviso: '', avisoT: 0 };
 const fade = { v: 0, dir: 0, cb: null }; // v = opacidade do preto; dir 1 = escurecendo, -1 = clareando
 const BTN = { w: 360, h: 60, cx: 630, y0: 372, passo: 80, inclina: 16 };
+ 
+// detecta se o jogo está aberto num celular/tablet (tela de toque, sem teclado físico para 2 jogadores)
+const ehCelular = (() => {
+  const ua = navigator.userAgent || '';
+  const uaMovel = /android|iphone|ipad|ipod|mobile|windows phone/i.test(ua);
+  const ipadOS = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1; // iPad se passando por Mac
+  const toquePrincipal = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches && matchMedia('(hover: none)').matches);
+  return uaMovel || ipadOS || toquePrincipal;
+})();
  
 function fadeOut(cb) { if (fade.dir > 0) return; fade.dir = 1; fade.cb = cb; }
 function atualizarFade(dt) {
@@ -136,12 +145,10 @@ function paginaMenu() {
   const voltar = { rot: 'VOLTAR', voltar: true, acao: voltarPagina };
   const sn = (v) => (v ? 'SIM' : 'NÃO');
   if (menuP.pagina === 'arcade') {
-    return { titulo: 'ARCADE', itens: [
-      { rot: '1 JOGADOR vs CPU', acao: () => irParaSelecao('cpu') },
-      { rot: '2 JOGADORES', acao: () => irParaSelecao('2p') },
-      itemDificuldade(),
-      voltar,
-    ] };
+    const itens = [{ rot: '1 JOGADOR vs CPU', acao: () => irParaSelecao('cpu') }];
+    if (!ehCelular) itens.push({ rot: '2 JOGADORES', acao: () => irParaSelecao('2p') }); // 2P local não existe no celular
+    itens.push(itemDificuldade(), voltar);
+    return { titulo: 'ARCADE', itens };
   }
   if (menuP.pagina === 'config') {
     return { titulo: 'CONFIGURAÇÕES', itens: [
@@ -489,4 +496,3 @@ function desenharVS() {
   ctx.restore();
   textoSel(ar.nome, VW / 2, 760, 14, '#d9b3ff');
 }
- 
