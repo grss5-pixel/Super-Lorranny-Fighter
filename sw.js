@@ -1,6 +1,6 @@
 /* SUPER LORRANNY FIGHTER — service worker (jogo offline)
    Para publicar uma versão nova do jogo: mude o número em VERSAO. */
-const VERSAO = 'v8';
+const VERSAO = 'v9';
 const CACHE = 'slf-' + VERSAO;
  
 const SCRIPTS = [
@@ -8,11 +8,10 @@ const SCRIPTS = [
   'menu-principal', 'nucleo', 'opcoes', 'partida', 'pwa', 'render', 'selecao', 'sprites', 'touch',
 ].map((n) => './js/' + n + '.js');
  
-// arquivos essenciais: se algum faltar, a instalação falha (melhor do que um jogo quebrado offline)
-const BASE = [
-  './', './index.html', './manifest.webmanifest', './css/style.css',
-  ...SCRIPTS,
-];
+// só a página é obrigatória: sem ela a instalação falha
+const ESSENCIAIS = ['./', './index.html'];
+// o resto (código, css, manifest): se algum faltar no servidor, não derruba a atualização
+const BASE = ['./manifest.webmanifest', './css/style.css', ...SCRIPTS];
  
 // ícones: se algum faltar, não derruba a instalação
 const ICONES = ['./icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
@@ -37,9 +36,9 @@ const fresco = (u) => new Request(u, { cache: 'reload' });
 self.addEventListener('install', (ev) => {
   ev.waitUntil((async () => {
     const c = await caches.open(CACHE);
-    await c.addAll(BASE.map(fresco));
+    await c.addAll(ESSENCIAIS.map(fresco));
     // um arquivo que falhe (ou não exista) não derruba a instalação
-    await Promise.all([...ICONES, ...ASSETS, ...SPRITES].map((u) => c.add(fresco(u)).catch(() => {})));
+    await Promise.all([...BASE, ...ICONES, ...ASSETS, ...SPRITES].map((u) => c.add(fresco(u)).catch(() => {})));
     await self.skipWaiting();
   })());
 });

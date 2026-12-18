@@ -11,8 +11,16 @@
     let recarregou = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!tinhaWorker || recarregou) return;
-      recarregou = true;
-      location.reload(); // roda a versão nova do jogo logo que ela é instalada
+      // não recarrega no meio de uma luta: espera o jogador voltar ao menu principal
+      const tentar = () => {
+        if (typeof telaMenuPrincipal !== 'undefined' && !telaMenuPrincipal) return false;
+        recarregou = true;
+        location.reload(); // roda a versão nova do jogo
+        return true;
+      };
+      if (!tentar()) {
+        const i = setInterval(() => { if (tentar()) clearInterval(i); }, 2000);
+      }
     });
  
     window.addEventListener('load', () => {
