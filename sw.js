@@ -1,6 +1,6 @@
 /* SUPER LORRANNY FIGHTER — service worker (jogo offline)
    Para publicar uma versão nova do jogo: mude o número em VERSAO. */
-const VERSAO = 'v7';
+const VERSAO = 'v8';
 const CACHE = 'slf-' + VERSAO;
  
 const SCRIPTS = [
